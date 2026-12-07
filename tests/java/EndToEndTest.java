@@ -69,11 +69,15 @@ public final class EndToEndTest {
             command(pyIn, pyOut, "profile Mona");
             check("Bluetooth profile arrives over the socket", () -> state.view().profile.name.equals("Mona"));
 
-            table.put(1, 4, 0.35f, 0.4f, 0f);
+            table.put(1, 4, 0.35f, 0.4f, 4.0f);  // placed at any angle
             table.put(2, 9, 0.65f, 0.6f, 1.0f);
             check("two cards seen through TUIO", () -> state.view().cards.size() == 2);
             check("TUIO status on", () -> state.view().tuioAlive);
-            check("both dishes in the order", () -> state.view().order.quantity(4) == 1
+            check("placed dishes start at 0", () -> state.view().order.contains(4)
+                    && state.view().order.quantity(4) == 0);
+            turn(table, 1, 4, 0.35f, 0.4f, 4.0f, 60);   // Fattah: 60 degrees clockwise -> 2
+            turn(table, 2, 9, 0.65f, 0.6f, 1.0f, 30);   // Kunafa: 30 degrees -> 1
+            check("turning the cards sets 2 Fattah and 1 Kunafa", () -> state.view().order.quantity(4) == 2
                     && state.view().order.quantity(9) == 1);
             snapshot(panel, "1-cards-on-table");
 
@@ -91,10 +95,10 @@ public final class EndToEndTest {
             table.lift(1);
             table.lift(2);
             check("cards lifted, Fattah stays ordered", () -> state.view().cards.isEmpty()
-                    && state.view().order.quantity(4) == 1);
+                    && state.view().order.quantity(4) == 2);
             command(pyIn, pyOut, "gesture check 0.90");
             check("order reaches the waiter", () -> sent.size() == 1
-                    && sent.get(0).lines.get(0).contains("Chicken Fattah") && sent.get(0).customer.equals("Mona"));
+                    && sent.get(0).lines.get(0).startsWith("2 x Chicken Fattah") && sent.get(0).customer.equals("Mona"));
             snapshot(panel, "3-order-sent");
         } finally {
             pyIn.println("quit");
@@ -103,6 +107,15 @@ public final class EndToEndTest {
         }
         System.out.println(failures == 0 ? "E2E PASS (" + checks + " checks)" : failures + " of " + checks + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
+    }
+
+    /** Turns a card in 10-degree frames, as a hand would, starting from its current angle (radians). */
+    static void turn(FakeReacTIVision table, int session, int marker, float x, float y, float fromRad, int degrees)
+            throws Exception {
+        for (int d = 0; d <= degrees; d += 10) {
+            table.put(session, marker, x, y, fromRad + (float) Math.toRadians(d));
+            Thread.sleep(15);
+        }
     }
 
     static void command(PrintWriter in, BufferedReader out, String line) throws Exception {

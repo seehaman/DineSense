@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 public final class TableState {
     public static final long BANNER_MILLIS = 4000;
     public static final long TUIO_ALIVE_MILLIS = 2000; // reacTIVision sends frames continuously while running
+    public static final int MIN_QUANTITY = 0;
+    public static final int MAX_QUANTITY = 10;
 
     public enum BannerKind { INFO, OK, WARNING }
 
@@ -64,6 +66,8 @@ public final class TableState {
     public final List<Profile> profiles;
     private final LongSupplier clock;
     private final Consumer<SentOrder> waiter;
+    private final Settings settings;
+    private final Runnable onStep; // click sound
 
     private Profile profile = Profile.guest();
     private boolean profileManual;
@@ -84,6 +88,13 @@ public final class TableState {
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter) {
+        this(menu, profiles, startMode, clock, waiter, Settings.DEFAULT, () -> { });
+    }
+
+    public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
+                      Consumer<SentOrder> waiter, Settings settings, Runnable onStep) {
+        this.settings = settings;
+        this.onStep = onStep;
         this.menu = menu;
         this.profiles = List.copyOf(profiles);
         this.mode = startMode;
@@ -104,15 +115,40 @@ public final class TableState {
             return;
         }
         if (!order.contains(markerId)) {
-            order = order.withQuantity(markerId, 1);
+            order = order.withQuantity(markerId, 0); // shown greyed until the card is turned
+            say(dish.nameEn + ": turn the card clockwise to add", BannerKind.INFO);
+        } else {
+            say(dish.nameEn + ": " + order.quantity(markerId) + " in your order", BannerKind.INFO);
         }
-        say(dish.nameEn + " on the table", BannerKind.INFO);
     }
 
+    /** Moving or turning a card. Every 30 degrees clockwise is +1, counter-clockwise -1, kept within 0..10. */
     public synchronized void moveCard(long sessionId, float x, float y, float angleDeg) {
         Card card = cards.get(sessionId);
-        if (card != null) {
-            cards.put(sessionId, card.movedTo(x, y, angleDeg));
+        if (card == null) {
+            return;
+        }
+        Card moved = card.movedTo(x, y, angleDeg, settings.invertRotation, clock.getAsLong());
+        cards.put(sessionId, moved);
+        Dish dish = menu.dish(card.markerId);
+        if (dish != null && moved.spin.steps != 0) {
+            changeQuantity(dish, moved.spin.steps);
+        }
+    }
+
+    /** Adds steps to a dish's quantity (rotation, simulator keys). */
+    public synchronized void changeQuantity(Dish dish, int steps) {
+        int before = order.quantity(dish.markerId);
+        int after = Spin.clamp(before, steps, MIN_QUANTITY, MAX_QUANTITY);
+        order = order.withQuantity(dish.markerId, after);
+        if (after != before) {
+            onStep.run();
+            awaitingSendAnyway = false;
+            say(after == 0 ? dish.nameEn + ": none (turn clockwise to add)" : after + " × " + dish.nameEn,
+                    BannerKind.INFO);
+        } else {
+            say(dish.nameEn + ": " + (after == MAX_QUANTITY ? "maximum is " + MAX_QUANTITY : "already 0"),
+                    BannerKind.INFO);
         }
     }
 

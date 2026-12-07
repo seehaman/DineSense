@@ -43,13 +43,37 @@ public final class TableStateTest {
 
         TableState s = fresh(menu, profiles, Mode.DINNER, sent);
         s.placeCard(1, 5, 0.5f, 0.5f, 0);
-        check("placing a card orders 1", s.view().order.quantity(5) == 1);
+        check("placing a card shows it at 0", s.view().order.contains(5) && s.view().order.quantity(5) == 0
+                && s.view().banner.contains("turn"));
+        s.moveCard(1, 0.5f, 0.5f, 0);    // TUIO: first update after add carries the real angle
+        s.moveCard(1, 0.5f, 0.5f, 30);
+        check("turning 30 degrees clockwise adds 1", s.view().order.quantity(5) == 1);
+        s.moveCard(1, 0.5f, 0.5f, 120);
+        check("90 more degrees adds 3", s.view().order.quantity(5) == 4);
+        s.moveCard(1, 0.5f, 0.5f, 60);
+        check("turning back removes 2", s.view().order.quantity(5) == 2);
+        for (int a = 60; a <= 60 + 15 * 40; a += 15) {
+            s.moveCard(1, 0.5f, 0.5f, a % 360);
+        }
+        check("quantity stops at 10", s.view().order.quantity(5) == 10 && s.view().banner.contains("maximum"));
+        for (int a = 0; a >= -15 * 50; a -= 15) {
+            s.moveCard(1, 0.5f, 0.5f, ((a % 360) + 360) % 360);
+        }
+        check("quantity stops at 0 and stays in the order", s.view().order.quantity(5) == 0
+                && s.view().order.contains(5));
+        s.moveCard(1, 0.5f, 0.5f, 0);    // the loop above ended at 330 degrees: 330 -> 0 -> 30 is +2
+        s.moveCard(1, 0.5f, 0.5f, 30);
         s.liftCard(1);
-        check("lifting keeps the dish", s.view().order.quantity(5) == 1 && s.view().cards.isEmpty());
+        check("lifting keeps the quantity", s.view().order.quantity(5) == 2 && s.view().cards.isEmpty());
+        s.placeCard(6, 5, 0.5f, 0.5f, 0);
+        check("putting the card back keeps the quantity", s.view().order.quantity(5) == 2);
+        s.liftCard(6);
         s.placeCard(2, 9, 0.3f, 0.3f, 0);
+        s.moveCard(2, 0.3f, 0.3f, 100);
+        s.moveCard(2, 0.3f, 0.3f, 130);
         s.placeCard(3, 42, 0.1f, 0.1f, 0);
         check("unknown marker shown but not ordered", s.view().cards.size() == 2 && !s.view().order.contains(42));
-        check("total", s.view().order.total(menu) == 65 + 110);
+        check("total", s.view().order.total(menu) == 2 * 65 + 110);
 
         String first = s.view().category;
         s.gesture("swipe_right", 0.9f);
@@ -74,9 +98,11 @@ public final class TableStateTest {
         check("second confirm sends anyway", sent.size() == 1 && !s.view().order.hasItems());
         check("waiter gets allergy note", sent.get(0).allergyNotes.size() == 1
                 && sent.get(0).allergyNotes.get(0).contains("Pistachio Kunafa"));
-        check("waiter gets lines and total", sent.get(0).lines.size() == 2 && sent.get(0).total == 175);
+        check("waiter gets lines and total", sent.get(0).lines.size() == 2 && sent.get(0).total == 240
+                && sent.get(0).lines.get(0).startsWith("2 x Koshary"));
 
         s.placeCard(4, 6, 0.5f, 0.5f, 0);
+        s.changeQuantity(menu.dish(6), 1);
         s.placeCard(5, 7, 0.6f, 0.5f, 0);
         s.gesture("cross", 0.9f);
         check("cross removes the last dish touched", !s.view().order.contains(7) && s.view().order.contains(6));

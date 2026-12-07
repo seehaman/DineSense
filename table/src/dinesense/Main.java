@@ -30,9 +30,10 @@ public final class Main {
         Path root = Paths.get(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
         Menu menu = Menu.load(root.resolve("menu.csv"));
         List<Profile> profiles = Profile.load(root.resolve("profiles.csv"));
+        Settings settings = Settings.load(root.resolve("table").resolve("config.properties"));
         WaiterWindow waiter = new WaiterWindow(TABLE_NUMBER);
         TableState state = new TableState(menu, profiles, Mode.forHour(LocalTime.now().getHour()),
-                System::currentTimeMillis, waiter::show);
+                System::currentTimeMillis, waiter::show, settings, settings.clickSound ? Sound::click : () -> { });
 
         SwingUtilities.invokeLater(() -> {
             TablePanel panel = new TablePanel(state);

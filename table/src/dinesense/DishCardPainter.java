@@ -11,7 +11,7 @@ import java.util.List;
 /** Draws a dish card where its marker lies: a ring on the marker and an info card beside it. */
 final class DishCardPainter {
     static final int CARD_W = 340;
-    static final int MARKER_R = 46;
+    static final int MARKER_R = 62; // quantity ring around the marker
     private static final int PAD = 18;
 
     private DishCardPainter() {
@@ -92,11 +92,12 @@ final class DishCardPainter {
             return;
         }
         boolean conflict = !dish.conflictsWith(v.profile.allergies).isEmpty();
-        marker(g, mx, my, r, conflict ? Theme.DANGER : Theme.BRASS, t);
+        QuantityRing.paint(g, mx, my, r, v.order.quantity(dish.markerId), TableState.MAX_QUANTITY,
+                conflict ? Theme.DANGER : Theme.BRASS, card.spin.accumulated / Spin.STEP_DEG, card.lastStepAt, v.now, t);
     }
 
     static void paintBox(Graphics2D g, Card card, Dish dish, TableState.View v, Rectangle box) {
-        float t = Theme.ease(card.placedAt, v.now);
+        float t = Theme.ease(card.placedAt, v.now) * (v.order.quantity(dish.markerId) == 0 ? 0.6f : 1f);
         boolean conflict = !dish.conflictsWith(v.profile.allergies).isEmpty();
         Color accent = conflict ? Theme.DANGER : Theme.BRASS;
         int x = box.x;

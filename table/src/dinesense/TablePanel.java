@@ -86,10 +86,12 @@ public final class TablePanel extends JPanel {
                 Theme.TEXT);
         String star = v.profile.isFavourite(dish) ? "★ " : "";
         Font name = Theme.latin(Font.BOLD, Theme.TEXT_BODY);
+        Font priceFont = Theme.latin(Font.BOLD, Theme.TEXT_SMALL + 2);
+        String price = String.valueOf(dish.price);
+        int priceW = g.getFontMetrics(priceFont).stringWidth(price) + 16;
         int nx = Draw.text(g, star, x + 56, y + 38, name, Theme.BRASS);
-        Draw.text(g, Draw.fit(g, dish.nameEn, name, w - 140 - nx), x + 56 + nx, y + 38, name, Theme.TEXT);
-        Draw.textRight(g, String.valueOf(dish.price), x + w - 12, y + 38, Theme.latin(Font.BOLD, Theme.TEXT_SMALL + 2),
-                Theme.BRASS);
+        Draw.text(g, Draw.fit(g, dish.nameEn, name, w - 56 - 12 - priceW - nx), x + 56 + nx, y + 38, name, Theme.TEXT);
+        Draw.textRight(g, price, x + w - 12, y + 38, priceFont, Theme.BRASS);
         Font arabic = Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL + 2);
         Draw.textRight(g, dish.nameAr, x + w - 12, y + 80, arabic, Theme.MUTED);
         int arabicW = g.getFontMetrics(arabic).stringWidth(dish.nameAr) + 20;

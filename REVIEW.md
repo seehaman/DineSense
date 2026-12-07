@@ -209,4 +209,4 @@ You asked for one marker as the whole menu instead of one card per dish.
 - **Turning 60° counted as only 1 step.** TUIO sends radians, and converting them leaves 29.99997°. `Spin` now tolerates 0.01° of rounding. A new `SpinTest` check covers it.
 - **Backing out of a dish at quantity 0 left "0 × dish" in the order.** It is now dropped.
 
-**Not used any more, still on disk:** `table/src/dinesense/Card.java` and `DishCardPainter.java`. Your rules say to ask before deleting files, so they are kept until you say so.
+**Removed (you approved):** `table/src/dinesense/Card.java` and `DishCardPainter.java`, which only served the old dish cards.

@@ -4,6 +4,8 @@ One UTF-8 line per message, fields separated by '|':
     PROFILE|<name>                 customer found by Bluetooth (Mona, Karim, Guest)
     GESTURE|<label>|<score>        swipe_left, swipe_right, check, cross
     HELP|gesture                   a raised hand: call for assistance
+    FACE|<name>|<conf>  EXPR|<label>|<conf>  SEEN|person=2;cup=1   Phase 2 detectors
+Java -> Python on the same socket: PRIVACY|face=off / PRIVACY|face=on
 """
 from __future__ import annotations
 
@@ -33,8 +35,10 @@ class TableLink:
     """Waits for the Java table to connect and sends it messages. Survives Java restarts."""
 
     def __init__(self, host: str = config.HOST, port: int = config.PORT,
-                 greeting: Callable[[], list[str]] = lambda: []) -> None:
+                 greeting: Callable[[], list[str]] = lambda: [],
+                 on_line: Callable[[str], None] = lambda line: None) -> None:
         self.greeting = greeting  # messages sent to every new connection (current profile)
+        self.on_line = on_line    # lines from Java (privacy choices)
         self._client: Optional[socket.socket] = None
         self._lock = threading.Lock()
         self._server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -65,8 +69,16 @@ class TableLink:
                     self._client.close()
                 self._client = client
             log.info("Java table connected from %s", address)
+            threading.Thread(target=self._read, args=(client,), daemon=True).start()
             for line in self.greeting():
                 self.send(line)
+
+    def _read(self, client: socket.socket) -> None:
+        try:
+            for line in client.makefile(encoding="utf-8"):
+                self.on_line(line.strip())
+        except (OSError, ValueError):
+            pass  # the table disconnected
 
     def send(self, line: str) -> bool:
         with self._lock:

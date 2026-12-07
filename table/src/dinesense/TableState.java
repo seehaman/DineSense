@@ -25,6 +25,12 @@ public final class TableState {
     public static final long OFFER_MILLIS = 10_000;        // how long a "Need help?" offer stays
     public static final long OFFER_REPEAT_MILLIS = 120_000; // the same offer at most every 2 minutes
     public static final long BROWSING_OFFER_MILLIS = 45_000;
+    public static final long NOT_YOU_MILLIS = 10_000;     // how long "not you? Switch" stays
+    public static final long SENSING_MILLIS = 3000;       // camera-active icon after the last face/expression reading
+    public static final int MAX_MANUAL_PARTY = 6;
+
+    /** Where the current customer came from. Face beats Bluetooth beats Guest; keys beat everything. */
+    public enum Source { GUEST, BLUETOOTH, FACE, KEY }
 
     public enum BannerKind { INFO, OK, WARNING }
 
@@ -56,6 +62,13 @@ public final class TableState {
         public final String offer; // "Need help?" text, or ""
         public final Sus sus;      // the SUS questionnaire on screen, or null
         public final int task;     // evaluation task number (0 = none running)
+        public final Source source;
+        public final boolean askFaceConsent; // show the one-time consent card
+        public final boolean notYou;         // show "not you? Switch"
+        public final boolean sensing;        // camera-active icon
+        public final int party;
+        public final Scene scene;
+        public final String satisfaction;    // waiter-side signal, "" until sampled
 
         View(TableState s, long now) {
             this.now = now;
@@ -86,6 +99,13 @@ public final class TableState {
             offer = now < s.offerUntil && !s.help.active() ? s.offerText : "";
             sus = s.sus;
             task = s.taskRunning ? s.task : 0;
+            source = s.profileSource;
+            askFaceConsent = s.pendingFace != null;
+            notYou = s.profileSource == Source.FACE && now < s.notYouUntil;
+            sensing = now - s.lastSensedAt < SENSING_MILLIS;
+            party = s.scene.party();
+            scene = s.scene;
+            satisfaction = s.expressions.satisfaction;
         }
     }
 
@@ -132,6 +152,16 @@ public final class TableState {
     private int task;
     private boolean taskRunning;
     private final Map<Integer, Integer> lastDirection = new HashMap<>(); // per dish, for quantity reversals
+    private Source profileSource = Source.GUEST;
+    private Boolean faceConsent;          // null = not asked yet
+    private String pendingFace;           // face match waiting for consent
+    private String rejectedFace = "";     // "not you" for this face, this session
+    private long notYouUntil;
+    private long lastSensedAt = Long.MIN_VALUE / 2;
+    private ExpressionMonitor expressions = ExpressionMonitor.START;
+    private Scene scene = Scene.EMPTY;
+    private java.util.function.Consumer<String> toBrain = line -> { };
+    private java.util.function.Consumer<String> waiterStatus = line -> { };
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter) {
@@ -261,6 +291,7 @@ public final class TableState {
             pieSelect();
         }
         tickHelp(now);
+        tickSensing(now);
         if (pie.open && now - Math.max(pieOpenedAt, lastAddAt) > BROWSING_OFFER_MILLIS) {
             offer("browsing", "Need help choosing? Press HELP or raise your hand");
         }
@@ -377,8 +408,9 @@ public final class TableState {
 
     /** Bluetooth result from Python. Ignored while a profile was picked by hand (keys 1-3). */
     public synchronized void brainProfile(String name) {
-        if (!profileManual) {
+        if (!profileManual && profileSource != Source.FACE) {
             setProfile(name);
+            profileSource = profile.name.equals(Profile.GUEST) ? Source.GUEST : Source.BLUETOOTH;
         }
     }
 
@@ -386,11 +418,13 @@ public final class TableState {
         if (index >= 0 && index < profiles.size()) {
             profileManual = true;
             setProfile(profiles.get(index).name);
+            profileSource = Source.KEY;
         }
     }
 
     public synchronized void autoProfile() {
         profileManual = false;
+        profileSource = profile.name.equals(Profile.GUEST) ? Source.GUEST : Source.BLUETOOTH;
         say("Customer from Bluetooth again", BannerKind.INFO);
     }
 
@@ -527,6 +561,153 @@ public final class TableState {
         offerText = text;
         offerUntil = now + OFFER_MILLIS;
         log("help_offer", "kind=" + kind);
+    }
+
+    // ---- sensing: face identification, expressions, objects (Phase 2) ----
+
+    /** Set once at start-up: lines back to the Python brain, and the waiter's table-status line. */
+    public synchronized void connectSensing(java.util.function.Consumer<String> brain,
+                                            java.util.function.Consumer<String> waiter) {
+        toBrain = brain;
+        waiterStatus = waiter;
+    }
+
+    /** FACE|Mona|0.62 from the brain. The first time, consent is asked before anything is used. */
+    public synchronized void faceSeen(String name, float confidence) {
+        lastSensedAt = clock.getAsLong();
+        if (Boolean.FALSE.equals(faceConsent) || profileManual || name.equalsIgnoreCase(rejectedFace)
+                || profiles.stream().noneMatch(p -> p.name.equalsIgnoreCase(name))
+                || name.equalsIgnoreCase(Profile.GUEST)) {
+            return;
+        }
+        if (faceConsent == null) {
+            pendingFace = name;
+            return;
+        }
+        if (profileSource == Source.FACE && profile.name.equalsIgnoreCase(name)) {
+            return;
+        }
+        setProfile(name);
+        profileSource = Source.FACE;
+        notYouUntil = clock.getAsLong() + NOT_YOU_MILLIS;
+        log("face_match", "name=" + name + ";confidence=" + String.format("%.2f", confidence));
+        say("Welcome back, " + profile.name + " — not you? Tap Switch", BannerKind.OK);
+    }
+
+    /** The one-time consent card: Allow, or "Don't recognise me". */
+    public synchronized void faceConsent(boolean allow) {
+        faceConsent = allow;
+        String waiting = pendingFace;
+        pendingFace = null;
+        log("face_consent", "allow=" + allow);
+        toBrain.accept("PRIVACY|face=" + (allow ? "on" : "off"));
+        if (allow && waiting != null) {
+            faceSeen(waiting, Float.NaN);
+        } else if (!allow) {
+            say("OK — the table will not recognise faces", BannerKind.INFO);
+        }
+    }
+
+    /** "Not you? Switch": back to Guest in one step, and ignore this face for the rest of the visit. */
+    public synchronized void notYou() {
+        if (profileSource != Source.FACE) {
+            return;
+        }
+        rejectedFace = profile.name;
+        log("face_rejected", "name=" + profile.name);
+        setProfile(Profile.GUEST);
+        profileSource = Source.GUEST;
+        notYouUntil = 0;
+    }
+
+    /** EXPR|<label>|<confidence>: a smoothed reading from the brain. */
+    public synchronized void expression(String label) {
+        long now = clock.getAsLong();
+        lastSensedAt = now;
+        String before = expressions.label;
+        expressions = expressions.reading(label, now);
+        if (!label.equals(before)) {
+            log("expression_signal", "label=" + label);
+        }
+        checkConfusion(now);
+    }
+
+    /** SEEN|person=2;cup=1 from YOLO. */
+    public synchronized void seen(Map<String, Integer> counts) {
+        Scene before = scene;
+        scene = scene.seen(counts);
+        if (scene.partySize != before.partySize) {
+            log("yolo_party", "size=" + scene.partySize);
+        }
+        if (scene.drinksServed && !before.drinksServed) {
+            log("yolo_drinks_served", "");
+        }
+        if (scene.foodServed && !before.foodServed) {
+            log("yolo_food_served", "");
+            expressions = expressions.startSampling(clock.getAsLong());
+        }
+        if (scene.phoneOnTable && !before.phoneOnTable) {
+            log("yolo_phone", "");
+            offer("phone", "Paying by phone? Call the waiter — press HELP");
+        }
+        if (scene.party() != before.party() || scene.drinksServed != before.drinksServed
+                || scene.foodServed != before.foodServed) {
+            pushWaiterStatus();
+        }
+    }
+
+    /** Food is on the table (waiter button, S key): start the 30-second expression sample. */
+    public synchronized void served() {
+        scene = scene.served();
+        expressions = expressions.startSampling(clock.getAsLong());
+        log("served", "by=staff");
+        pushWaiterStatus();
+    }
+
+    /** P key: party size 1..6, then back to the camera's count. */
+    public synchronized void cycleParty() {
+        int next = scene.manualParty >= MAX_MANUAL_PARTY ? 0 : scene.manualParty + 1;
+        scene = scene.withManualParty(next);
+        say(next == 0 ? "Party size from the camera" : "Party of " + next, BannerKind.INFO);
+        pushWaiterStatus();
+    }
+
+    private void tickSensing(long now) {
+        String before = expressions.satisfaction;
+        expressions = expressions.finishIfDue(now);
+        if (!expressions.satisfaction.isEmpty() && before.isEmpty()) {
+            log("expression_satisfaction", "signal=" + expressions.satisfaction);
+            pushWaiterStatus();
+        }
+        checkConfusion(now);
+    }
+
+    private void checkConfusion(long now) {
+        boolean browsing = pie.open || help.phase == HelpDesk.Phase.NONE && order.markers().isEmpty();
+        if (browsing && expressions.confused(now)) {
+            expressions = expressions.confusionHandled();
+            log("expression_confused", "label=" + expressions.label);
+            offer("confusion", "Need help? Press HELP or raise your hand");
+        }
+    }
+
+    private void pushWaiterStatus() {
+        StringBuilder line = new StringBuilder("Table " + TABLE_NUMBER);
+        if (scene.party() > 0) {
+            line.append("  ·  party of ").append(scene.party());
+        }
+        if (scene.drinksServed) {
+            line.append("  ·  drinks served");
+        }
+        if (scene.foodServed) {
+            line.append("  ·  food served");
+        }
+        if (!expressions.satisfaction.isEmpty()) {
+            line.append("  ·  mood ").append(expressions.satisfaction);
+        } else if (expressions.sampling()) {
+            line.append("  ·  mood: sampling…");
+        }
+        waiterStatus.accept(line.toString());
     }
 
     // ---- evaluation: tasks and the SUS questionnaire (Lecture 8) ----
@@ -744,6 +925,7 @@ public final class TableState {
         log("order_sent", "id=" + ordersSent + ";lines=" + lines.size() + ";total=" + sent.total
                 + ";allergy_overridden=" + !conflicts.isEmpty());
         order = Order.EMPTY;
+        scene = scene.orderSent();
         say("Order sent to the waiter", BannerKind.OK);
         waiter.accept(sent);
     }

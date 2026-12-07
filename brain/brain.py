@@ -16,6 +16,7 @@ from .context import ProfileTracker, load_profiles
 from .gestures import LiveGestures, load_templates, wrist_from_results
 from .help import RaisedHand, hand_raised
 from .link import TableLink, gesture_message, help_message, profile_message
+from .sensors import FrameHub, Privacy, make_processors
 
 log = logging.getLogger("brain")
 CAMERA_WARMUP_TRIES = 60  # phone cameras can take a moment before the first frame
@@ -35,7 +36,8 @@ def put(cv2, frame, text: str, y: int, color=(255, 255, 255)) -> None:
     cv2.putText(frame, text, (15, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
 
 
-def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int, stop: threading.Event) -> None:
+def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int, stop: threading.Event,
+               privacy: Privacy) -> None:
     import cv2
     import mediapipe as mp
 
@@ -45,6 +47,8 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
         log.warning("No recordings for %s. Record them with record_gestures.py", ", ".join(missing))
     live = LiveGestures(templates, time.monotonic)
     raiser = RaisedHand(time.monotonic)
+    hub = FrameHub(make_processors(), privacy.allows)  # the same frames feed face ID, expressions and YOLO
+    log.info("Phase 2 detectors: %s", ", ".join(p.name for p in hub.processors) or "none installed")
 
     cap = cv2.VideoCapture(cam)
     if not cap.isOpened() or read_frame(cap) is None:
@@ -61,6 +65,8 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
                 log.error("Camera stopped sending frames")
                 break
             results = holistic.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))  # unmirrored for MediaPipe
+            for line in hub.push(frame):
+                link.send(line)
             raised = hand_raised(results)
             if raised:
                 live.cancel()  # a hand going up to call a waiter is not a swipe or a check
@@ -104,7 +110,9 @@ def main() -> None:
     args = ap.parse_args()
 
     stop = threading.Event()
-    link = TableLink(greeting=lambda: [profile_message(tracker.current)])  # tracker exists before Java connects
+    privacy = Privacy()
+    link = TableLink(greeting=lambda: [profile_message(tracker.current)],  # tracker exists before Java connects
+                     on_line=privacy.handle)
     tracker = ProfileTracker(on_change=lambda name: link.send(profile_message(name)))
     log.info("Waiting for the Java table on %s:%d", config.HOST, link.port)
     threading.Thread(target=link.accept_forever, args=(stop,), daemon=True).start()
@@ -117,7 +125,7 @@ def main() -> None:
             while True:
                 time.sleep(1)
         else:
-            run_camera(link, tracker, args.cam, wrist_id, stop)
+            run_camera(link, tracker, args.cam, wrist_id, stop, privacy)
     except KeyboardInterrupt:
         pass
     finally:

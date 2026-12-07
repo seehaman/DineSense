@@ -32,6 +32,10 @@ RAISE_MARGIN = 0.6           # wrist must be this many shoulder widths above the
 RAISE_HOLD_SECONDS = 1.0
 RAISE_COOLDOWN_SECONDS = 10.0
 
+# Phase 2 detectors on the shared camera frames
+EXPRESSION_WINDOW = 10        # frames the expression smoother looks at
+EXPRESSION_MIN_SHARE = 0.6    # share of those frames that must agree
+
 # Bluetooth (Lab 3, bleak)
 SCAN_SECONDS = 4.0
 SCAN_INTERVAL_SECONDS = 10.0

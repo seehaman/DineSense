@@ -9,11 +9,14 @@ final class HelpOverlay {
     private static final String[][] TABLE_KEYS = {
         {"1 / 2 / 3", "Customer Mona / Karim / Guest"}, {"0", "Customer from Bluetooth again"},
         {"T", "Breakfast / dinner time"}, {"Enter", "✓ choose / confirm / send"}, {"Esc", "✗ cancel / remove last"},
-        {"Backspace", "Back (pie) / previous category"}, {"← →", "Previous / next slice or category"},
+        {"Backspace", "Back (pie) / previous category"}, {"Q", "SUS questionnaire"},
+        {"[  ]", "Start / end study task"}, {"← →", "Previous / next slice or category"},
         {"H", "Call a waiter (HELP)"}, {"K", "Show / hide keys"},
     };
     private static final String[][] SIM_KEYS = {
         {"N", "Put down / lift the menu card"}, {"← →", "Turn the menu card 15°"},
+        {"F", "Fake face match (cycles)"}, {"E", "Fake confusion"}, {"S", "Fake food served"},
+        {"P", "Party size 1-6 / camera"},
     };
 
     private HelpOverlay() {

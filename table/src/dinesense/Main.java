@@ -63,7 +63,10 @@ public final class Main {
             if (!tuio.isConnected()) {
                 System.err.println("TUIO port " + TUIO_PORT + " is busy. Is another table screen running?");
             }
-            new BrainLink(state, repaint, BrainLink.PORT).start();
+            BrainLink brain = new BrainLink(state, repaint, BrainLink.PORT);
+            state.connectSensing(brain::send, waiter::status);
+            waiter.setOnServed(state::served);
+            brain.start();
             new Timer(REPAINT_MILLIS, e -> { // dwell selection, banners timing out, animations
                 state.tick();
                 panel.repaint();
@@ -87,6 +90,12 @@ public final class Main {
         public void keyPressed(KeyEvent e) {
             if (state.susActive()) {
                 susKey(e.getKeyCode());
+                repaint.run();
+                return;
+            }
+            if (state.view().askFaceConsent && (e.getKeyCode() == KeyEvent.VK_ENTER
+                    || e.getKeyCode() == KeyEvent.VK_ESCAPE)) {
+                state.faceConsent(e.getKeyCode() == KeyEvent.VK_ENTER);
                 repaint.run();
                 return;
             }

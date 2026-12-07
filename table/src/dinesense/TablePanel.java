@@ -52,8 +52,11 @@ public final class TablePanel extends JPanel {
         paintOrder(g, v, new Rectangle(w - ORDER_W, top + PAD, ORDER_W - PAD, bodyH - 2 * PAD));
         paintBanner(g, v, w, h);
         HelpPainter.paintOverlay(g, v, tableArea(w, h));
+        SensingPainter.paintConsent(g, v, tableArea(w, h));
         HelpPainter.paintButton(g, v, w);
         HelpPainter.paintOffer(g, v, w);
+        SensingPainter.paintNotYou(g, v, tableArea(w, h));
+        SensingPainter.paintCameraIcon(g, v, HelpPainter.button(w).x - 150, STATUS_H / 2);
         if (v.sus != null) { // the questionnaire covers everything
             SusPainter.paint(g, v, w, h);
             g.dispose();
@@ -133,6 +136,20 @@ public final class TablePanel extends JPanel {
     public void tap(int x, int y) {
         TableState.View v = state.view();
         Rectangle area = tableArea(getWidth(), getHeight());
+        if (v.askFaceConsent) {
+            if (SensingPainter.allowButton(area).contains(x, y)) {
+                state.faceConsent(true);
+            } else if (SensingPainter.declineButton(area).contains(x, y)) {
+                state.faceConsent(false);
+            }
+            repaint();
+            return;
+        }
+        if (v.notYou && SensingPainter.switchButton(area).contains(x, y)) {
+            state.notYou();
+            repaint();
+            return;
+        }
         if (v.sus != null) {
             for (int value = Sus.MIN; value <= Sus.MAX; value++) {
                 if (SusPainter.answer(value, getWidth(), getHeight()).contains(x, y)) {
@@ -184,7 +201,8 @@ public final class TablePanel extends JPanel {
         Draw.panel(g, r.x, r.y, r.width, r.height, Theme.SURFACE);
         int x = r.x + PAD;
         int right = r.x + r.width - PAD;
-        Draw.text(g, "YOUR ORDER", x, r.y + 36, Theme.latin(Font.BOLD, Theme.TEXT_SMALL), Theme.MUTED);
+        Draw.text(g, v.party > 0 ? "YOUR ORDER · PARTY OF " + v.party : "YOUR ORDER", x, r.y + 36,
+                Theme.latin(Font.BOLD, Theme.TEXT_SMALL), Theme.MUTED);
         Draw.textRight(g, "طلبك", right, r.y + 38, Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL + 2), Theme.MUTED);
         List<Integer> markers = v.order.markers();
         int row = r.y + 84;

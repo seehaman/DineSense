@@ -38,6 +38,8 @@ public final class WaiterWindow extends JFrame implements HelpListener {
     private final Map<Integer, Timer> flashers = new HashMap<>();
     private final int tableNumber;
     private IntConsumer onMyWay = id -> { };
+    private Runnable onServed = () -> { };
+    private final JLabel status = new JLabel(" ");
 
     public WaiterWindow(int tableNumber) {
         super("DineSense waiter: table " + tableNumber);
@@ -51,6 +53,16 @@ public final class WaiterWindow extends JFrame implements HelpListener {
         JScrollPane scroll = new JScrollPane(list);
         scroll.setBorder(null);
         add(scroll, BorderLayout.CENTER);
+        JPanel top = new JPanel(new BorderLayout(12, 0));
+        top.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+        status.setFont(Theme.latin(Font.BOLD, Theme.TEXT_SMALL));
+        status.setText("Table " + tableNumber);
+        JButton served = new JButton("Food served");
+        served.setFont(Theme.latin(Font.BOLD, Theme.TEXT_SMALL));
+        served.addActionListener(e -> onServed.run());
+        top.add(status, BorderLayout.CENTER);
+        top.add(served, BorderLayout.EAST);
+        add(top, BorderLayout.NORTH);
         setSize(560, 720);
         setDefaultCloseOperation(JFrame.HIDE_ON_CLOSE);
     }
@@ -67,6 +79,17 @@ public final class WaiterWindow extends JFrame implements HelpListener {
             setVisible(true);
             toFront();
         });
+    }
+
+    /** Called when the waiter presses "Food served". */
+    public void setOnServed(Runnable handler) {
+        onServed = handler;
+    }
+
+    /** Party size, served, mood: one line per table. Safe from any thread. */
+    public void status(String line) {
+        history.add("STATUS " + line);
+        SwingUtilities.invokeLater(() -> status.setText(line));
     }
 
     /** Called with the request id when the waiter presses "On my way". */

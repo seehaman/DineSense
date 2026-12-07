@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
  * Lab 2 socket client: connects to the Python brain and turns its lines into TableState calls.
  * Reconnects every few seconds, so Python and Java can be started in any order.
  *   PROFILE|Mona            GESTURE|check|0.87            HELP|gesture
+ *   FACE|Mona|0.62          EXPR|happy|0.71               SEEN|person=2;cup=1;cell phone=0
+ * Java -> Python (same socket):  PRIVACY|face=off  /  PRIVACY|face=on
  */
 public final class BrainLink extends Thread {
     public static final String HOST = "localhost";
@@ -21,6 +23,7 @@ public final class BrainLink extends Thread {
     private final TableState state;
     private final Runnable repaint;
     private final int port;
+    private volatile java.io.Writer out; // the open connection, for lines back to Python
 
     public BrainLink(TableState state, Runnable repaint, int port) {
         super("brain-link");
@@ -37,6 +40,7 @@ public final class BrainLink extends Thread {
                 socket.connect(new InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MILLIS);
                 BufferedReader in = new BufferedReader(
                         new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                out = new java.io.OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8);
                 state.setBrainConnected(true);
                 repaint.run();
                 System.out.println("Connected to the Python brain on " + HOST + ":" + port);
@@ -47,6 +51,7 @@ public final class BrainLink extends Thread {
             } catch (IOException e) {
                 // brain not running yet, or it stopped: try again shortly
             }
+            out = null;
             state.setBrainConnected(false);
             repaint.run();
             try {
@@ -70,8 +75,34 @@ public final class BrainLink extends Thread {
             }
         } else if (parts.length == 2 && parts[0].equals("HELP")) {
             state.requestHelp(HelpDesk.Trigger.GESTURE);
+        } else if (parts.length == 3 && parts[0].equals("FACE")) {
+            try {
+                state.faceSeen(parts[1], Float.parseFloat(parts[2]));
+            } catch (NumberFormatException e) {
+                System.err.println("Ignoring bad face message: " + line);
+            }
+        } else if (parts.length >= 2 && parts[0].equals("EXPR")) {
+            state.expression(parts[1]);
+        } else if (parts.length == 2 && parts[0].equals("SEEN")) {
+            state.seen(Scene.parse(parts[1]));
         } else if (!line.isBlank()) {
             System.err.println("Ignoring unknown message: " + line);
+        }
+    }
+
+    /** A line back to Python; dropped quietly when it is not connected. */
+    public void send(String line) {
+        java.io.Writer w = out;
+        if (w == null) {
+            return;
+        }
+        try {
+            synchronized (this) {
+                w.write(line + "\n");
+                w.flush();
+            }
+        } catch (IOException e) {
+            out = null;
         }
     }
 

@@ -191,4 +191,4 @@ Run them all with `tests/run_all_tests.sh`.
 | **Print marker 20** | The navigator card | From reacTIVision's default fiducial PDF |
 | **Bluetooth names** | `profiles.csv` uses "Mona" / "Karim" as name fragments | Put the real phones' Bluetooth names there (`python -m brain.context` lists them) |
 | **Python 3.11** | The brief asks for 3.11; the venv is 3.12 | Install 3.11 if the grader requires it; MediaPipe 0.10.14 itself would then need a 3.11 wheel |
-| `TableState.java` is 470 lines | Above the 400-line guideline (below 800) | Could split the pie logic out later |
+| `TableState.java` is 492 lines | Above the 400-line guideline (below 800) | Could split the pie logic out later |

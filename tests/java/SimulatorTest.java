@@ -98,6 +98,33 @@ public final class SimulatorTest {
         press(keys, s, KeyEvent.VK_RIGHT);
         check("without the card, arrows change the category", !s.view().category.isEmpty());
 
+        // Phase 2 keys: the whole demo without cameras
+        press(keys, s, KeyEvent.VK_H);
+        check("H calls for assistance", s.view().help.phase == dinesense.HelpDesk.Phase.CHOOSING);
+        press(keys, s, KeyEvent.VK_ENTER);
+        check("Enter sends 'Something else'", s.view().help.phase == dinesense.HelpDesk.Phase.SENT);
+        press(keys, s, KeyEvent.VK_0); // the 1 key earlier picked Mona by hand, which blocks face matches
+        press(keys, s, KeyEvent.VK_F);
+        check("F fakes a face match: consent first", s.view().askFaceConsent);
+        press(keys, s, KeyEvent.VK_ENTER);
+        check("Enter allows; face profile applied", s.view().source == TableState.Source.FACE
+                && s.view().profile.name.equals("Mona"));
+        press(keys, s, KeyEvent.VK_P);
+        press(keys, s, KeyEvent.VK_P);
+        check("P cycles the party size", s.view().party == 2);
+        press(keys, s, KeyEvent.VK_S);
+        check("S marks food served", s.view().scene.foodServed);
+        press(keys, s, KeyEvent.VK_E);
+        check("E fakes an expression reading: camera-on indicator", s.view().sensing);
+        press(keys, s, KeyEvent.VK_Q);
+        check("Q opens the SUS questionnaire", s.view().sus != null);
+        snapshot(panel, "sim-2-sus");
+        for (int i = 0; i < 10; i++) {
+            press(keys, s, KeyEvent.VK_4);
+            press(keys, s, KeyEvent.VK_ENTER);
+        }
+        check("10 answers close it", s.view().sus == null);
+
         System.out.println(failures == 0 ? "PASS (" + checks + " checks)" : failures + " of " + checks + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }

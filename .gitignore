@@ -5,3 +5,4 @@ out/
 .DS_Store
 tests/results/
 tests/java/out/
+gesture_templates.backup-*.json

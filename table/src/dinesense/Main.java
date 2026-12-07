@@ -27,13 +27,16 @@ public final class Main {
 
     public static void main(String[] args) throws IOException {
         FlatDarkLaf.setup(); // third-party look and feel (FlatLaf, Apache-2.0)
-        Path root = Paths.get(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
+        boolean sim = java.util.Arrays.asList(args).contains("--sim");
+        Path root = Paths.get(args.length > 0 && !args[0].startsWith("--") ? args[0] : ".").toAbsolutePath()
+                .normalize();
         Menu menu = Menu.load(root.resolve("menu.csv"));
         List<Profile> profiles = Profile.load(root.resolve("profiles.csv"));
         Settings settings = Settings.load(root.resolve("table").resolve("config.properties"));
         WaiterWindow waiter = new WaiterWindow(TABLE_NUMBER);
         TableState state = new TableState(menu, profiles, Mode.forHour(LocalTime.now().getHour()),
                 System::currentTimeMillis, waiter::show, settings, settings.clickSound ? Sound::click : () -> { });
+        state.setSimulated(sim);
 
         SwingUtilities.invokeLater(() -> {
             TablePanel panel = new TablePanel(state);
@@ -43,7 +46,7 @@ public final class Main {
             frame.add(panel);
             frame.pack();
             frame.setLocationRelativeTo(null);
-            frame.addKeyListener(new Keys(state, panel::repaint));
+            frame.addKeyListener(new Keys(state, panel::repaint, sim ? new Simulator(state) : null));
             frame.setVisible(true);
             waiter.setLocation(frame.getX() + frame.getWidth() - 200, frame.getY() + 40);
 
@@ -63,17 +66,23 @@ public final class Main {
     }
 
     /** Backup keys for the demo. */
-    static final class Keys extends KeyAdapter {
+    public static final class Keys extends KeyAdapter {
         private final TableState state;
         private final Runnable repaint;
+        private final Simulator simulator; // null unless --sim
 
-        Keys(TableState state, Runnable repaint) {
+        public Keys(TableState state, Runnable repaint, Simulator simulator) {
             this.state = state;
             this.repaint = repaint;
+            this.simulator = simulator;
         }
 
         @Override
         public void keyPressed(KeyEvent e) {
+            if (simulator != null && simulator.handle(e)) {
+                repaint.run();
+                return;
+            }
             switch (e.getKeyCode()) {
                 case KeyEvent.VK_1:
                 case KeyEvent.VK_2:
@@ -91,6 +100,12 @@ public final class Main {
                     break;
                 case KeyEvent.VK_ESCAPE:
                     state.cancel();
+                    break;
+                case KeyEvent.VK_BACK_SPACE:
+                    state.back();
+                    break;
+                case KeyEvent.VK_H:
+                    state.toggleHelp();
                     break;
                 case KeyEvent.VK_LEFT:
                     state.moveCategory(-1);

@@ -10,6 +10,7 @@ import TUIO.TuioTime;
 public final class TuioBridge implements TuioListener {
     private final TableState state;
     private final Runnable repaint;
+    private boolean announced;
 
     public TuioBridge(TableState state, Runnable repaint) {
         this.state = state;
@@ -37,6 +38,10 @@ public final class TuioBridge implements TuioListener {
     @Override
     public void refresh(TuioTime frameTime) {
         state.tuioFrame();
+        if (!announced) {
+            announced = true;
+            System.out.println("Receiving TUIO frames from reacTIVision");
+        }
     }
 
     @Override

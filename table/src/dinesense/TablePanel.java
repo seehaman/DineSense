@@ -45,6 +45,10 @@ public final class TablePanel extends JPanel {
         paintTable(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD, bodyH - 2 * PAD));
         paintOrder(g, v, new Rectangle(w - ORDER_W, top + PAD, ORDER_W - PAD, bodyH - 2 * PAD));
         paintBanner(g, v, w, h);
+        if (v.showHelp) { // on top of everything
+            HelpOverlay.paint(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD,
+                    bodyH - 2 * PAD));
+        }
         g.dispose();
     }
 

@@ -25,8 +25,12 @@ final class StatusBar {
         x = chip(g, x, h, "CUSTOMER", v.profile.name + (v.profileManual ? " (key)" : ""),
                 v.profile.name.equals(Profile.GUEST) ? Theme.TEXT : Theme.BRASS, null);
         x = chip(g, x, h, "MENU", v.mode.label + (v.modeManual ? " (key)" : ""), Theme.TEXT, null);
-        x = chip(g, x, h, "MARKERS", v.tuioAlive ? "Connected" : "No signal", Theme.TEXT,
-                v.tuioAlive ? Theme.OK : Theme.DANGER);
+        if (v.simulated) {
+            x = chip(g, x, h, "MARKERS", "Simulator (H keys)", Theme.TEXT, Theme.INFO);
+        } else {
+            x = chip(g, x, h, "MARKERS", v.tuioAlive ? "Connected" : "No signal", Theme.TEXT,
+                    v.tuioAlive ? Theme.OK : Theme.DANGER);
+        }
         x = chip(g, x, h, "GESTURES", v.brainConnected ? "Connected" : "Waiting", Theme.TEXT,
                 v.brainConnected ? Theme.OK : Theme.DANGER);
         chip(g, x, h, "LAST GESTURE", v.lastGesture, Theme.TEXT, null);

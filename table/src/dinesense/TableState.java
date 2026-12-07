@@ -44,6 +44,8 @@ public final class TableState {
         public final List<Dish> pieDishes; // dishes of the pie's category (favourites first); Back is the extra slice
         public final float dwell;
         public final long pieStepAt; // last quantity step made with the navigator, for the pulse
+        public final boolean simulated;
+        public final boolean showHelp;
 
         View(TableState s, long now) {
             this.now = now;
@@ -68,6 +70,8 @@ public final class TableState {
                     ? s.menu.forPie(s.pie.category, s.mode, s.profile) : List.of();
             dwell = s.pie.dwellProgress(now);
             pieStepAt = s.pieStepAt;
+            simulated = s.simulated;
+            showHelp = s.showHelp;
         }
     }
 
@@ -97,6 +101,8 @@ public final class TableState {
     private PieMenu pie = PieMenu.CLOSED;
     private long navigatorSession = -1;
     private long pieStepAt = Long.MIN_VALUE / 2;
+    private boolean simulated;
+    private boolean showHelp;
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter) {
@@ -302,6 +308,25 @@ public final class TableState {
             pie = pie.toCategories(0, menu.categories(mode).size(), clock.getAsLong());
         }
         say(mode.label + " menu", BannerKind.INFO);
+    }
+
+    /** Keyboard simulator instead of reacTIVision (--sim): shown in the status bar. */
+    public synchronized void setSimulated(boolean on) {
+        simulated = on;
+        showHelp = on; // first-time users of the simulator see the keys straight away
+    }
+
+    public synchronized void toggleHelp() {
+        showHelp = !showHelp;
+    }
+
+    /** Backspace: back one level in the pie, otherwise the previous category (like swiping left). */
+    public synchronized void back() {
+        if (pie.open) {
+            pieBack();
+        } else {
+            moveCategory(-1);
+        }
     }
 
     public synchronized void setBrainConnected(boolean connected) {

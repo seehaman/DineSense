@@ -10,7 +10,7 @@ import java.util.List;
 
 /** Draws a dish card where its marker lies: a ring on the marker and an info card beside it. */
 final class DishCardPainter {
-    static final int CARD_W = 340;
+    static final int CARD_W = 300; // two boxes fit side by side on the table
     static final int MARKER_R = 62; // quantity ring around the marker
     private static final int PAD = 18;
 

@@ -1,0 +1,15 @@
+marker_id,name_en,name_ar,category,served,price_egp,ingredients,allergens,tags
+0,Foul Medames,فول مدمس,Breakfast,breakfast,45,"Fava beans; olive oil; cumin; lemon; garlic",,vegetarian
+1,Ta'ameya plate,طعمية,Breakfast,breakfast,50,"Fava bean patties; herbs; sesame; tahini",sesame,vegetarian
+2,Shakshuka,شكشوكة,Breakfast,breakfast,70,"Eggs; tomato; pepper; onion; cumin",egg,vegetarian;mild
+3,Feteer with honey,فطير مشلتت,Breakfast,breakfast,85,"Flour; ghee; honey; cream",gluten;dairy,vegetarian
+4,Chicken Fattah,فتة فراخ,Main dishes,dinner,120,"Rice; toasted bread; chicken; garlic-vinegar tomato sauce; ghee",gluten;dairy,
+5,Koshary,كشري,Main dishes,all,65,"Rice; lentils; pasta; chickpeas; tomato sauce; fried onion",gluten,vegetarian;spicy-option
+6,Molokhia with rice,ملوخية,Main dishes,dinner,90,"Jute leaves; chicken broth; garlic; coriander; rice",,
+7,Grilled kofta,كفتة,Main dishes,dinner,150,"Minced beef; onion; parsley; spices; bread",gluten,
+8,Hawawshi,حواوشي,Main dishes,dinner,95,"Baladi bread; minced beef; onion; chili pepper",gluten,spicy
+9,Pistachio Kunafa,كنافة بالفستق,Desserts,all,110,"Kunafa dough; pistachio; cream; syrup",nuts;gluten;dairy,
+10,Om Ali,أم علي,Desserts,dinner,80,"Puff pastry; milk; nuts; raisins; coconut",nuts;gluten;dairy,
+11,Rice pudding,أرز بلبن,Desserts,all,45,"Rice; milk; sugar; vanilla",dairy,vegetarian
+12,Fresh mango juice,عصير مانجو,Drinks,all,55,"Mango; ice",,vegan
+13,Hibiscus,كركديه,Drinks,all,35,"Hibiscus; sugar; water",,vegan

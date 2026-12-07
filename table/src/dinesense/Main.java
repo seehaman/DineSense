@@ -1,0 +1,100 @@
+package dinesense;
+
+import TUIO.TuioClient;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalTime;
+import java.util.List;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+/**
+ * DineSense table screen. Run from the project folder (table/run.sh).
+ * reacTIVision -> TUIO (UDP 3333) -> this window; Python brain -> socket 65434 -> this window.
+ */
+public final class Main {
+    public static final int TABLE_NUMBER = 4;
+    public static final int TUIO_PORT = 3333;
+    private static final int REPAINT_MILLIS = 100;
+
+    private Main() {
+    }
+
+    public static void main(String[] args) throws IOException {
+        Path root = Paths.get(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
+        Menu menu = Menu.load(root.resolve("menu.csv"));
+        List<Profile> profiles = Profile.load(root.resolve("profiles.csv"));
+        WaiterWindow waiter = new WaiterWindow(TABLE_NUMBER);
+        TableState state = new TableState(menu, profiles, Mode.forHour(LocalTime.now().getHour()),
+                System::currentTimeMillis, waiter::show);
+
+        SwingUtilities.invokeLater(() -> {
+            TablePanel panel = new TablePanel(state);
+            JFrame frame = new JFrame("DineSense: table " + TABLE_NUMBER);
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.add(panel);
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+            frame.addKeyListener(new Keys(state, panel::repaint));
+            frame.setVisible(true);
+            waiter.setLocation(frame.getX() + frame.getWidth() - 200, frame.getY() + 40);
+
+            Runnable repaint = panel::repaint;
+            TuioClient tuio = new TuioClient(TUIO_PORT);
+            tuio.addTuioListener(new TuioBridge(state, repaint));
+            tuio.connect();
+            if (!tuio.isConnected()) {
+                System.err.println("TUIO port " + TUIO_PORT + " is busy. Is another table screen running?");
+            }
+            new BrainLink(state, repaint, BrainLink.PORT).start();
+            new Timer(REPAINT_MILLIS, e -> panel.repaint()).start(); // banners time out, TUIO status updates
+        });
+    }
+
+    /** Backup keys for the demo. */
+    static final class Keys extends KeyAdapter {
+        private final TableState state;
+        private final Runnable repaint;
+
+        Keys(TableState state, Runnable repaint) {
+            this.state = state;
+            this.repaint = repaint;
+        }
+
+        @Override
+        public void keyPressed(KeyEvent e) {
+            switch (e.getKeyCode()) {
+                case KeyEvent.VK_1:
+                case KeyEvent.VK_2:
+                case KeyEvent.VK_3:
+                    state.pickProfile(e.getKeyCode() - KeyEvent.VK_1);
+                    break;
+                case KeyEvent.VK_0:
+                    state.autoProfile();
+                    break;
+                case KeyEvent.VK_T:
+                    state.toggleMode();
+                    break;
+                case KeyEvent.VK_ENTER:
+                    state.confirm();
+                    break;
+                case KeyEvent.VK_ESCAPE:
+                    state.cancel();
+                    break;
+                case KeyEvent.VK_LEFT:
+                    state.moveCategory(-1);
+                    break;
+                case KeyEvent.VK_RIGHT:
+                    state.moveCategory(1);
+                    break;
+                default:
+                    return;
+            }
+            repaint.run();
+        }
+    }
+}

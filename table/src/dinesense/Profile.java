@@ -1,0 +1,53 @@
+package dinesense;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** A customer from profiles.csv: allergies and favourite dishes (marker ids). */
+public final class Profile {
+    public static final String GUEST = "Guest";
+
+    public final String name;
+    public final Set<String> allergies;
+    public final Set<Integer> favourites;
+
+    public Profile(String name, Set<String> allergies, Set<Integer> favourites) {
+        this.name = name;
+        this.allergies = Collections.unmodifiableSet(new LinkedHashSet<>(allergies));
+        this.favourites = Collections.unmodifiableSet(new LinkedHashSet<>(favourites));
+    }
+
+    public static Profile guest() {
+        return new Profile(GUEST, Set.of(), Set.of());
+    }
+
+    public boolean isFavourite(Dish dish) {
+        return favourites.contains(dish.markerId);
+    }
+
+    public static List<Profile> load(Path file) throws IOException {
+        List<Profile> profiles = new ArrayList<>();
+        for (Map<String, String> row : Csv.read(file)) {
+            Set<Integer> favourites = new LinkedHashSet<>();
+            for (String id : Csv.list(row.getOrDefault("favourites", ""))) {
+                try {
+                    favourites.add(Integer.parseInt(id));
+                } catch (NumberFormatException e) {
+                    throw new IOException("Bad favourite '" + id + "' in " + file, e);
+                }
+            }
+            profiles.add(new Profile(row.get("name"), new LinkedHashSet<>(Csv.list(row.getOrDefault("allergies", ""))),
+                    favourites));
+        }
+        if (profiles.stream().noneMatch(p -> p.name.equals(GUEST))) {
+            profiles.add(guest());
+        }
+        return profiles;
+    }
+}

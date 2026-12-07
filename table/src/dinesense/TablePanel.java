@@ -110,7 +110,7 @@ public final class TablePanel extends JPanel {
                 Draw.dot(g, gx, gy, 1, Theme.alpha(Theme.LINE, 0.6f));
             }
         }
-        if (v.cards.isEmpty()) {
+        if (v.cards.isEmpty() && !v.pie.open) {
             Draw.textCentered(g, "Place a dish card on the table", r.x + r.width / 2, r.y + r.height / 2,
                     Theme.latin(Font.BOLD, Theme.TEXT_TITLE - 4), Theme.MUTED);
             Draw.textCentered(g, "ضع بطاقة الطبق على الطاولة", r.x + r.width / 2, r.y + r.height / 2 + 46,
@@ -125,6 +125,9 @@ public final class TablePanel extends JPanel {
             if (boxes.get(i) != null) {
                 DishCardPainter.paintBox(g, v.cards.get(i), state.menu.dish(v.cards.get(i).markerId), v, boxes.get(i));
             }
+        }
+        if (v.pie.open) {
+            PiePainter.paint(g, v, state.menu, r);
         }
     }
 

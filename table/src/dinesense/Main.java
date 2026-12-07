@@ -55,7 +55,10 @@ public final class Main {
                 System.err.println("TUIO port " + TUIO_PORT + " is busy. Is another table screen running?");
             }
             new BrainLink(state, repaint, BrainLink.PORT).start();
-            new Timer(REPAINT_MILLIS, e -> panel.repaint()).start(); // banners time out, TUIO status updates
+            new Timer(REPAINT_MILLIS, e -> { // dwell selection, banners timing out, animations
+                state.tick();
+                panel.repaint();
+            }).start();
         });
     }
 

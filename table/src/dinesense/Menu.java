@@ -54,6 +54,13 @@ public final class Menu {
         return servedIn(mode).stream().map(d -> d.category).distinct().collect(Collectors.toList());
     }
 
+    /** Dishes of a category for the pie: the customer's favourites first, otherwise menu order. */
+    public List<Dish> forPie(String category, Mode mode, Profile profile) {
+        List<Dish> dishes = new ArrayList<>(inCategory(category, mode));
+        dishes.sort((a, b) -> Boolean.compare(profile.isFavourite(b), profile.isFavourite(a)));
+        return dishes;
+    }
+
     public List<Dish> inCategory(String category, Mode mode) {
         return servedIn(mode).stream().filter(d -> d.category.equals(category)).collect(Collectors.toList());
     }

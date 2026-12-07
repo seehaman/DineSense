@@ -28,11 +28,12 @@ final class QuantityRing {
         Color ink = empty ? Theme.MUTED : accent;
 
         Draw.dot(g, cx, cy, r, Theme.alpha(empty ? Theme.SURFACE : Theme.SURFACE_HI, 0.92f * appear));
-        g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setStroke(new BasicStroke(Math.max(5f, r / 18f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         for (int i = 0; i < max; i++) { // ticks clockwise from 12 o'clock
             double a = Math.toRadians(-90 + i * 360.0 / max);
-            int x1 = cx + (int) Math.round(Math.cos(a) * (r - 14));
-            int y1 = cy + (int) Math.round(Math.sin(a) * (r - 14));
+            int tick = Math.max(10, r / 6);
+            int x1 = cx + (int) Math.round(Math.cos(a) * (r - 4 - tick));
+            int y1 = cy + (int) Math.round(Math.sin(a) * (r - 4 - tick));
             int x2 = cx + (int) Math.round(Math.cos(a) * (r - 4));
             int y2 = cy + (int) Math.round(Math.sin(a) * (r - 4));
             g.setColor(Theme.alpha(i < quantity ? accent : Theme.LINE, appear));
@@ -45,7 +46,8 @@ final class QuantityRing {
                     -progress * 360f / max, Arc2D.OPEN));
         }
         g.setStroke(new BasicStroke(1f));
-        Draw.textCentered(g, String.valueOf(quantity), cx, cy + 14, Theme.latin(Font.BOLD, Theme.TEXT_HERO - 6),
+        int size = Math.max(Theme.TEXT_HERO - 6, Math.round(r * 0.7f)); // the number grows with the dial
+        Draw.textCentered(g, String.valueOf(quantity), cx, cy + size * 36 / 100, Theme.latin(Font.BOLD, size),
                 Theme.alpha(empty ? Theme.MUTED : Theme.TEXT, appear));
         if (empty) {
             Draw.textCentered(g, "↻ turn", cx, cy + r + 30, Theme.latin(Font.BOLD, Theme.TEXT_SMALL),

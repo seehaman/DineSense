@@ -92,6 +92,11 @@ public final class EndToEndTest {
             command(pyIn, pyOut, "gesture cross 0.80");
             check("second cross removes Kunafa", () -> !state.view().order.contains(9));
 
+            table.put(3, dinesense.PieMenu.NAVIGATOR_MARKER_ID, 0.5f, 0.5f, 0f);
+            check("navigator card through TUIO opens the pie", () -> state.view().pie.open
+                    && state.view().cards.size() == 2);
+            table.lift(3);
+            check("lifting the navigator closes the pie", () -> !state.view().pie.open);
             table.lift(1);
             table.lift(2);
             check("cards lifted, Fattah stays ordered", () -> state.view().cards.isEmpty()

@@ -3,119 +3,181 @@ package dinesense;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.util.List;
 import javax.swing.JPanel;
 
-/** The table screen: status bar, category menu, cards on the table, order summary, message banner. */
+/** The table screen: status bar, category menu, the table with dish cards, order summary, message banner. */
 public final class TablePanel extends JPanel {
-    static final int STATUS_H = 56;
-    static final int BANNER_H = 64;
-    static final int MENU_W = 330;
-    static final int ORDER_W = 330;
+    private static final long serialVersionUID = 1L;
+    static final int STATUS_H = 76;
+    static final int BANNER_H = 76;
+    static final int MENU_W = 380;
+    static final int ORDER_W = 360;
+    private static final int PAD = 20;
 
-    private final TableState state;
+    private final transient TableState state;
 
     public TablePanel(TableState state) {
         this.state = state;
-        setPreferredSize(new Dimension(1280, 800));
-        setBackground(new Color(24, 26, 30));
+        setPreferredSize(new Dimension(1440, 900));
+        setBackground(Theme.BG);
     }
 
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
-        Graphics2D g = (Graphics2D) graphics;
+        Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        TableState.View view = state.view();
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        TableState.View v = state.view();
         int w = getWidth();
         int h = getHeight();
-        paintStatus(g, view, w);
-        paintMenu(g, view, 0, STATUS_H, MENU_W, h - STATUS_H - BANNER_H);
-        paintCards(g, view, MENU_W, STATUS_H, w - MENU_W - ORDER_W, h - STATUS_H - BANNER_H);
-        paintOrder(g, view, w - ORDER_W, STATUS_H, ORDER_W, h - STATUS_H - BANNER_H);
-        paintBanner(g, view, 0, h - BANNER_H, w);
+        int top = STATUS_H;
+        int bodyH = h - STATUS_H - BANNER_H;
+        StatusBar.paint(g, v, w, STATUS_H);
+        paintMenu(g, v, new Rectangle(PAD, top + PAD, MENU_W - PAD, bodyH - 2 * PAD));
+        paintTable(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD, bodyH - 2 * PAD));
+        paintOrder(g, v, new Rectangle(w - ORDER_W, top + PAD, ORDER_W - PAD, bodyH - 2 * PAD));
+        paintBanner(g, v, w, h);
+        g.dispose();
     }
 
-    private void paintStatus(Graphics2D g, TableState.View v, int w) {
-        g.setColor(new Color(40, 44, 52));
-        g.fillRect(0, 0, w, STATUS_H);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
-        String text = String.format("Customer: %s%s   |   %s%s   |   TUIO: %s   |   Python: %s   |   Gesture: %s",
-                v.profile.name, v.profileManual ? " (manual)" : "", v.mode.label, v.modeManual ? " (manual)" : "",
-                v.tuioAlive ? "on" : "off", v.brainConnected ? "connected" : "waiting", v.lastGesture);
-        g.setColor(Color.WHITE);
-        g.drawString(text, 16, 36);
-    }
-
-    private void paintMenu(Graphics2D g, TableState.View v, int x, int y, int w, int h) {
-        g.setColor(new Color(32, 35, 41));
-        g.fillRect(x, y, w, h);
-        g.setColor(new Color(255, 200, 90));
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-        g.drawString(v.category, x + 16, y + 40);
-        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 22));
-        int row = y + 84;
-        List<Dish> dishes = state.menu.inCategory(v.category, v.mode);
-        for (Dish dish : dishes) {
-            boolean warn = !dish.conflictsWith(v.profile.allergies).isEmpty();
-            g.setColor(warn ? new Color(255, 110, 110) : Color.WHITE);
-            String star = v.profile.isFavourite(dish) ? "★ " : "";
-            g.drawString(star + dish.markerId + "  " + dish.nameEn + (warn ? "  ⚠" : ""), x + 16, row);
-            row += 36;
+    private void paintMenu(Graphics2D g, TableState.View v, Rectangle r) {
+        Draw.panel(g, r.x, r.y, r.width, r.height, Theme.SURFACE);
+        int x = r.x + PAD;
+        int inner = r.width - 2 * PAD;
+        Draw.text(g, (v.mode.label + " menu").toUpperCase(), x, r.y + 36, Theme.latin(Font.BOLD, Theme.TEXT_SMALL),
+                Theme.MUTED);
+        Draw.text(g, v.category, x, r.y + 80, Theme.latin(Font.BOLD, Theme.TEXT_TITLE), Theme.BRASS);
+        // position among the categories, so swiping has a visible effect
+        int dots = v.categories.size();
+        for (int i = 0; i < dots; i++) {
+            boolean on = v.categories.get(i).equals(v.category);
+            Draw.dot(g, x + 6 + i * 22, r.y + 102, on ? 6 : 4, on ? Theme.BRASS : Theme.LINE);
         }
+        int row = r.y + 126;
+        for (Dish dish : state.menu.inCategory(v.category, v.mode)) {
+            row += menuRow(g, v, dish, x - 8, row, inner + 16) + 10;
+            if (row > r.y + r.height - 60) {
+                break;
+            }
+        }
+        Draw.text(g, "← swipe →  for more", x, r.y + r.height - 22, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
+                Theme.MUTED);
     }
 
-    private void paintCards(Graphics2D g, TableState.View v, int x, int y, int w, int h) {
+    private int menuRow(Graphics2D g, TableState.View v, Dish dish, int x, int y, int w) {
+        boolean conflict = !dish.conflictsWith(v.profile.allergies).isEmpty();
+        boolean ordered = v.order.quantity(dish.markerId) > 0;
+        int h = 98;
+        Draw.panel(g, x, y, w, h, conflict ? Theme.DANGER_BG : ordered ? Theme.SURFACE_HI : Theme.SURFACE);
+        if (conflict) {
+            Draw.outline(g, x, y, w, h, Theme.DANGER, 2f);
+        }
+        // the number printed on the physical card
+        Draw.dot(g, x + 28, y + 30, 18, conflict ? Theme.DANGER : Theme.BADGE);
+        Draw.textCentered(g, String.valueOf(dish.markerId), x + 28, y + 38, Theme.latin(Font.BOLD, Theme.TEXT_SMALL),
+                Theme.TEXT);
+        String star = v.profile.isFavourite(dish) ? "★ " : "";
+        Font name = Theme.latin(Font.BOLD, Theme.TEXT_BODY);
+        int nx = Draw.text(g, star, x + 56, y + 38, name, Theme.BRASS);
+        Draw.text(g, Draw.fit(g, dish.nameEn, name, w - 140 - nx), x + 56 + nx, y + 38, name, Theme.TEXT);
+        Draw.textRight(g, String.valueOf(dish.price), x + w - 12, y + 38, Theme.latin(Font.BOLD, Theme.TEXT_SMALL + 2),
+                Theme.BRASS);
+        Font arabic = Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL + 2);
+        Draw.textRight(g, dish.nameAr, x + w - 12, y + 80, arabic, Theme.MUTED);
+        int arabicW = g.getFontMetrics(arabic).stringWidth(dish.nameAr) + 20;
+        String allergens = dish.allergens.isEmpty() ? "no allergens" : String.join(" · ", dish.allergens);
+        Font allergenFont = Theme.latin(conflict ? Font.BOLD : Font.PLAIN, Theme.TEXT_SMALL);
+        Draw.text(g, Draw.fit(g, (conflict ? "⚠ " : "") + allergens, allergenFont, w - 56 - 12 - arabicW),
+                x + 56, y + 78, allergenFont, conflict ? Theme.DANGER : Theme.MUTED);
+        return h;
+    }
+
+    private void paintTable(Graphics2D g, TableState.View v, Rectangle r) {
+        g.setPaint(new GradientPaint(r.x, r.y, Theme.FELT, r.x, r.y + r.height, Theme.BG));
+        g.fill(new java.awt.geom.RoundRectangle2D.Float(r.x, r.y, r.width, r.height, Theme.RADIUS, Theme.RADIUS));
+        for (int gx = r.x + 30; gx < r.x + r.width; gx += 40) { // faint felt texture
+            for (int gy = r.y + 30; gy < r.y + r.height; gy += 40) {
+                Draw.dot(g, gx, gy, 1, Theme.alpha(Theme.LINE, 0.6f));
+            }
+        }
+        if (v.cards.isEmpty()) {
+            Draw.textCentered(g, "Place a dish card on the table", r.x + r.width / 2, r.y + r.height / 2,
+                    Theme.latin(Font.BOLD, Theme.TEXT_TITLE - 4), Theme.MUTED);
+            Draw.textCentered(g, "ضع بطاقة الطبق على الطاولة", r.x + r.width / 2, r.y + r.height / 2 + 46,
+                    Theme.arabic(Font.PLAIN, Theme.TEXT_BODY), Theme.alpha(Theme.MUTED, 0.8f));
+            return;
+        }
         for (Card card : v.cards) {
-            Dish dish = state.menu.dish(card.markerId);
-            int cx = x + Math.round(card.x * w);
-            int cy = y + Math.round(card.y * h);
-            g.setColor(dish == null ? Color.GRAY : new Color(70, 130, 220));
-            g.fillOval(cx - 40, cy - 40, 80, 80);
-            g.setColor(Color.WHITE);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
-            g.drawString(dish == null ? "marker " + card.markerId : dish.nameEn, cx - 40, cy + 70);
-            if (dish != null) {
-                g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
-                g.drawString(String.join(", ", dish.ingredients), cx - 40, cy + 96);
-                g.drawString("Allergens: " + (dish.allergens.isEmpty() ? "none" : String.join(", ", dish.allergens)),
-                        cx - 40, cy + 120);
+            DishCardPainter.paintMarker(g, card, state.menu.dish(card.markerId), v, r);
+        }
+        List<Rectangle> boxes = DishCardPainter.layout(g, v.cards, state.menu, v, r);
+        for (int i = 0; i < v.cards.size(); i++) {
+            if (boxes.get(i) != null) {
+                DishCardPainter.paintBox(g, v.cards.get(i), state.menu.dish(v.cards.get(i).markerId), v, boxes.get(i));
             }
         }
     }
 
-    private void paintOrder(Graphics2D g, TableState.View v, int x, int y, int w, int h) {
-        g.setColor(new Color(32, 35, 41));
-        g.fillRect(x, y, w, h);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-        g.drawString("Your order", x + 16, y + 40);
-        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 22));
-        int row = y + 84;
-        for (int marker : v.order.markers()) {
+    private void paintOrder(Graphics2D g, TableState.View v, Rectangle r) {
+        Draw.panel(g, r.x, r.y, r.width, r.height, Theme.SURFACE);
+        int x = r.x + PAD;
+        int right = r.x + r.width - PAD;
+        Draw.text(g, "YOUR ORDER", x, r.y + 36, Theme.latin(Font.BOLD, Theme.TEXT_SMALL), Theme.MUTED);
+        Draw.textRight(g, "طلبك", right, r.y + 38, Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL + 2), Theme.MUTED);
+        List<Integer> markers = v.order.markers();
+        int row = r.y + 84;
+        if (markers.isEmpty()) {
+            Draw.text(g, "Nothing yet", x, row, Theme.latin(Font.PLAIN, Theme.TEXT_BODY), Theme.MUTED);
+        }
+        for (int marker : markers) {
             Dish dish = state.menu.dish(marker);
-            if (dish != null) {
-                g.drawString(v.order.quantity(marker) + " x " + dish.nameEn, x + 16, row);
-                row += 34;
+            if (dish == null || row > r.y + r.height - 150) {
+                continue;
             }
+            int q = v.order.quantity(marker);
+            boolean conflict = !dish.conflictsWith(v.profile.allergies).isEmpty();
+            boolean last = marker == v.order.lastTouched;
+            Color color = q == 0 ? Theme.MUTED : conflict ? Theme.DANGER : Theme.TEXT;
+            if (last) {
+                Draw.panel(g, r.x + 8, row - 32, r.width - 16, 70, Theme.alpha(Theme.BRASS, 0.12f));
+            }
+            Font font = Theme.latin(Font.BOLD, Theme.TEXT_BODY);
+            int qw = Draw.text(g, q + " ×", x, row, font, Theme.BRASS);
+            Draw.text(g, Draw.fit(g, (conflict ? "⚠ " : "") + dish.nameEn, font, r.width - 2 * PAD - qw - 10),
+                    x + qw + 10, row, font, color);
+            Draw.text(g, dish.nameAr, x + qw + 10, row + 30, Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
+            Draw.textRight(g, dish.price * q + " EGP", right, row + 30, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
+                    Theme.MUTED);
+            row += 72;
         }
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 26));
-        g.drawString("Total: " + v.order.total(state.menu) + " EGP", x + 16, y + h - 24);
+        int bottom = r.y + r.height;
+        g.setColor(Theme.LINE);
+        g.drawLine(x, bottom - 120, right, bottom - 120);
+        Draw.text(g, "Total", x, bottom - 72, Theme.latin(Font.BOLD, Theme.TEXT_BODY), Theme.TEXT);
+        Draw.textRight(g, v.order.total(state.menu) + " EGP", right, bottom - 72,
+                Theme.latin(Font.BOLD, Theme.TEXT_TITLE), Theme.BRASS);
+        Draw.text(g, "✓ send   ✗ remove last", x, bottom - 24, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
     }
 
-    private void paintBanner(Graphics2D g, TableState.View v, int x, int y, int w) {
+    private void paintBanner(Graphics2D g, TableState.View v, int w, int h) {
         if (v.banner.isEmpty()) {
             return;
         }
-        g.setColor(v.bannerKind == TableState.BannerKind.WARNING ? new Color(170, 40, 40)
-                : v.bannerKind == TableState.BannerKind.OK ? new Color(40, 130, 70) : new Color(50, 60, 80));
-        g.fillRect(x, y, w, BANNER_H);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
-        g.drawString(v.banner, x + 16, y + 40);
+        float t = Theme.ease(v.bannerSince, v.now);
+        Color fill = v.bannerKind == TableState.BannerKind.WARNING ? Theme.DANGER
+                : v.bannerKind == TableState.BannerKind.OK ? Theme.OK : Theme.INFO;
+        int y = h - BANNER_H + Math.round((1 - t) * BANNER_H); // slides up
+        Draw.panel(g, PAD, y + 6, w - 2 * PAD, BANNER_H - 14, Theme.alpha(fill, 0.95f));
+        Font font = Theme.latin(Font.BOLD, Theme.TEXT_BODY);
+        Color ink = v.bannerKind == TableState.BannerKind.INFO ? Theme.BG : Color.WHITE;
+        Draw.text(g, Draw.fit(g, v.banner, font, w - 4 * PAD), 2 * PAD, y + 50, font, ink);
     }
 }

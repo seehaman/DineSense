@@ -62,7 +62,7 @@ public final class EndToEndTest {
         tuio.connect();
         new BrainLink(state, () -> { }, BRAIN_PORT).start();
         TablePanel panel = new TablePanel(state);
-        panel.setSize(1280, 800);
+        panel.setSize(1440, 900);
 
         try (FakeReacTIVision table = new FakeReacTIVision(TUIO_PORT)) {
             check("Java connects to the Python brain", () -> state.view().brainConnected);
@@ -114,6 +114,7 @@ public final class EndToEndTest {
     }
 
     static void snapshot(TablePanel panel, String name) throws Exception {
+        Thread.sleep(dinesense.Theme.ANIM_MILLIS + 50); // let the appear/slide animations finish
         BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
         panel.paint(image.getGraphics());
         ImageIO.write(image, "png", new File("tests/results/e2e-" + name + ".png"));

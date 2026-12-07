@@ -36,8 +36,11 @@ public final class TableState {
         public final boolean awaitingSendAnyway;
         public final String banner;
         public final BannerKind bannerKind;
+        public final long bannerSince;
+        public final long now;
 
         View(TableState s, long now) {
+            this.now = now;
             profile = s.profile;
             profileManual = s.profileManual;
             mode = s.mode;
@@ -53,6 +56,7 @@ public final class TableState {
             boolean showBanner = s.awaitingSendAnyway || now < s.bannerUntil;
             banner = showBanner ? s.banner : "";
             bannerKind = s.bannerKind;
+            bannerSince = s.bannerSince;
         }
     }
 
@@ -75,6 +79,7 @@ public final class TableState {
     private String banner = "";
     private BannerKind bannerKind = BannerKind.INFO;
     private long bannerUntil;
+    private long bannerSince;
     private int ordersSent;
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
@@ -93,7 +98,7 @@ public final class TableState {
     // ---- TUIO marker cards ----
 
     public synchronized void placeCard(long sessionId, int markerId, float x, float y, float angleDeg) {
-        cards.put(sessionId, new Card(sessionId, markerId, x, y, angleDeg));
+        cards.put(sessionId, new Card(sessionId, markerId, x, y, angleDeg, clock.getAsLong()));
         Dish dish = menu.dish(markerId);
         if (dish == null) {
             return;
@@ -258,6 +263,7 @@ public final class TableState {
     private void say(String text, BannerKind kind) {
         banner = text;
         bannerKind = kind;
-        bannerUntil = clock.getAsLong() + BANNER_MILLIS;
+        bannerSince = clock.getAsLong();
+        bannerUntil = bannerSince + BANNER_MILLIS;
     }
 }

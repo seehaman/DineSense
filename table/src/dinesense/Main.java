@@ -1,6 +1,7 @@
 package dinesense;
 
 import TUIO.TuioClient;
+import com.formdev.flatlaf.FlatDarkLaf;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
@@ -19,12 +20,13 @@ import javax.swing.Timer;
 public final class Main {
     public static final int TABLE_NUMBER = 4;
     public static final int TUIO_PORT = 3333;
-    private static final int REPAINT_MILLIS = 100;
+    private static final int REPAINT_MILLIS = 33; // ~30 fps keeps the 200 ms animations smooth
 
     private Main() {
     }
 
     public static void main(String[] args) throws IOException {
+        FlatDarkLaf.setup(); // third-party look and feel (FlatLaf, Apache-2.0)
         Path root = Paths.get(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
         Menu menu = Menu.load(root.resolve("menu.csv"));
         List<Profile> profiles = Profile.load(root.resolve("profiles.csv"));
@@ -36,6 +38,7 @@ public final class Main {
             TablePanel panel = new TablePanel(state);
             JFrame frame = new JFrame("DineSense: table " + TABLE_NUMBER);
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.getContentPane().setBackground(Theme.BG);
             frame.add(panel);
             frame.pack();
             frame.setLocationRelativeTo(null);

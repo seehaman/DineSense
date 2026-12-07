@@ -1,6 +1,6 @@
 # DineSense: Phase 2 progress scorecard
 
-8 Dec 2026, commit `929bb53`. All automated tests pass: 39 Python tests and 261 Java checks in 10 groups.
+8 Dec 2026, commit `929bb53`. All automated tests pass: 39 Python tests and 240 Java checks across 10 test groups.
 
 > **Rubric source.** No rubric exists inside the project (no `docs/` or `course/`). The Phase 2 grading sheet below is the one copied from Moodle on 3 Nov 2026, in `~/HCI-Project/01-inventory-and-knowledge-base.md`.
 >

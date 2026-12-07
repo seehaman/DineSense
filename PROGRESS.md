@@ -74,7 +74,7 @@ These must run in order: results need the experiment, and feedback needs the res
 
 ## 5. Open items
 
-- **`TableState.java` is 1,124 lines**, well over the 800-line rule. Split help, sensing, SUS and profile editing into their own controllers next (about 2 h, no behaviour change, the tests cover it).
+- ~~`TableState.java` over 800 lines~~: split into `HelpController`, `SensingController`, `PeopleController` and `StudyController` (TableState 799 lines; no behaviour change, all tests unchanged and passing).
 - **GitHub is behind.** The commits since `36600bb` (menu card and all of Phase 2) are not pushed.
 - The **Phase 2 marks discrepancy** (15 listed vs 40 announced) needs checking against the official sheet.
 - **Lab files** are in `~/Desktop/University/HCI/labs-phase2/`, outside the repo: course material, plus `models/yolo11n.pt`, which is git-ignored.

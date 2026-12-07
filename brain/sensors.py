@@ -4,8 +4,8 @@ The brain opens the person camera ONCE (brain.py). Each frame goes to MediaPipe,
 other detectors through FrameHub, so no camera is opened twice and slow models do not freeze the gestures.
 Each detector is a Processor: it gets the frame and returns protocol lines for the Java table.
 
-Detectors follow the course labs (Week 6 faces/expressions, Lab 7 YOLO11n); they are added in
-make_processors() once their libraries are installed. Without them the brain still runs gestures and help.
+Detectors follow the course labs (Week 6 faces/expressions, Lab 7 YOLO11n): see detectors.py.
+Without their libraries the brain still runs gestures and help.
 """
 from __future__ import annotations
 
@@ -39,7 +39,8 @@ class FrameHub:
         self.frame_no += 1
         lines: list[str] = []
         for p in self.processors:
-            if self.frame_no % max(1, p.every_n) or not self.enabled(p.name):
+            # offsets spread the slow models over different frames
+            if (self.frame_no + getattr(p, "offset", 0)) % max(1, p.every_n) or not self.enabled(p.name):
                 continue
             try:
                 lines.extend(p.process(frame))
@@ -108,6 +109,7 @@ class Privacy:
 
 
 def make_processors() -> list[Processor]:
-    """The lab detectors that are installed. Empty until the Week 6 / Lab 7 libraries are added."""
-    processors: list[Processor] = []
-    return processors
+    """The lab detectors that are installed (see detectors.py)."""
+    from .detectors import make_processors as lab_processors
+
+    return lab_processors()

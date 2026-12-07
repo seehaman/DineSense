@@ -6,3 +6,14 @@ opencv-python==5.0.0.93
 numpy==2.5.4
 dollarpy==0.1.1
 bleak==3.0.2
+
+# Phase 2 lab detectors (installed 8 Dec 2026)
+ultralytics==8.4.230      # Lab 7: YOLO11n (models/yolo11n.pt = the lab's weights); brings PyTorch
+deepface==0.0.105         # Week 6 facial expressions. Install with --no-deps (see README): its
+retina-face==0.0.19       #   opencv-contrib-python-headless would replace our cv2 and break the camera windows
+gdown
+onnxruntime
+pandas
+face_recognition==1.3.0   # Week 6 face identification; builds dlib (needs: pip install cmake)
+dlib==20.0.1
+setuptools<81             # face_recognition_models still imports pkg_resources

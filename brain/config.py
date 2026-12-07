@@ -5,6 +5,8 @@ ROOT = Path(__file__).resolve().parent.parent
 MENU_FILE = ROOT / "menu.csv"
 PROFILES_FILE = ROOT / "profiles.csv"
 TEMPLATES_FILE = ROOT / "gesture_templates.json"
+FACES_DIR = ROOT / "data" / "faces"
+YOLO_WEIGHTS = ROOT / "models" / "yolo11n.pt"  # the Lab 7 weights
 
 # Socket to the Java table (Lab 2: Python is the server, port from the python-server example)
 HOST = "localhost"
@@ -35,6 +37,13 @@ RAISE_COOLDOWN_SECONDS = 10.0
 # Phase 2 detectors on the shared camera frames
 EXPRESSION_WINDOW = 10        # frames the expression smoother looks at
 EXPRESSION_MIN_SHARE = 0.6    # share of those frames that must agree
+EXPRESSION_EVERY_N = 5        # DeepFace on every 5th frame
+YOLO_EVERY_N = 6              # YOLO11n on every 6th frame, so gestures stay smooth
+YOLO_CONF = 0.35              # the lab used 0.05 to show many boxes; 0.35 avoids phantom cups
+YOLO_CLASSES = ("person", "cup", "bottle", "wine glass", "bowl", "fork", "knife", "spoon", "cell phone")
+FACE_EVERY_N = 15             # face_recognition is the slowest; twice a second is plenty
+FACE_TOLERANCE = 0.5          # stricter than the library default 0.6: a wrong match shows wrong allergies
+FACE_REPEAT_SECONDS = 5.0     # the same face is reported at most every 5 s
 
 # Bluetooth (Lab 3, bleak)
 SCAN_SECONDS = 4.0

@@ -36,6 +36,16 @@ def put(cv2, frame, text: str, y: int, color=(255, 255, 255)) -> None:
     cv2.putText(frame, text, (15, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
 
 
+def draw_boxes(cv2, view, boxes) -> None:
+    """YOLO boxes on the mirrored preview (boxes come from the unmirrored frame)."""
+    w = view.shape[1]
+    for x1, y1, x2, y2, name, conf in boxes:
+        left, right = w - x2, w - x1
+        cv2.rectangle(view, (left, y1), (right, y2), (0, 200, 255), 2)
+        cv2.putText(view, f"{name} {conf:.2f}", (left + 4, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                    (0, 200, 255), 2)
+
+
 def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int, stop: threading.Event,
                privacy: Privacy) -> None:
     import cv2
@@ -49,6 +59,8 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
     raiser = RaisedHand(time.monotonic)
     hub = FrameHub(make_processors(), privacy.allows)  # the same frames feed face ID, expressions and YOLO
     log.info("Phase 2 detectors: %s", ", ".join(p.name for p in hub.processors) or "none installed")
+    yolo = next((p for p in hub.processors if p.name == "yolo"), None)
+    show_boxes = False  # Y toggles the YOLO debug overlay for the demo
 
     cap = cv2.VideoCapture(cam)
     if not cap.isOpened() or read_frame(cap) is None:
@@ -90,10 +102,15 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
             state = "recording" if live.is_recording else "waiting for a gesture"
             put(cv2, view, f"Customer: {tracker.current}   Java: {'connected' if link.connected else 'waiting'}", 30)
             put(cv2, view, f"Gesture: {state}   last: {last}", 60, (0, 255, 255))
-            put(cv2, view, "Q quit", view.shape[0] - 20)
+            if show_boxes and yolo:
+                draw_boxes(cv2, view, yolo.boxes)
+            put(cv2, view, "Q quit   Y object boxes" if yolo else "Q quit", view.shape[0] - 20)
             cv2.imshow("DineSense brain", view)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
                 break
+            if key == ord("y"):
+                show_boxes = not show_boxes
     finally:
         cap.release()
         holistic.close()

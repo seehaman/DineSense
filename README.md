@@ -12,7 +12,7 @@ Diners order at a shared table with **one marker card as the whole menu**:
 
 **Phase 2 additions:**
 - **Call for assistance:** HELP button, HELP card or a raised hand, then a reason. The waiter window flashes, sounds an alert, and has an "On my way" button.
-- **Face identification with consent**, expression signals and YOLO table context (party size, food served). The rules and protocol are done and tested; the lab models are not added yet (see `PROGRESS.md`).
+- **Face identification with consent** (Week 6 face_recognition), expression signals (Week 6 DeepFace), and YOLO11n table context (Lab 7: party size, drinks/food served, phone hint). All run on the shared person camera.
 - **Evaluation support:** session logs, an on-table SUS questionnaire, a study protocol and an analysis script.
 
 ```
@@ -38,6 +38,33 @@ Requirements: macOS, Java 11 or newer, Python 3.11/3.12 (the `.venv` folder is r
    ```
    - Opens the table screen and the waiter window.
    - Start order does not matter: the table reconnects to Python every 2 seconds.
+
+**Phase 2 detectors** (the brain loads whichever are installed and says so at start):
+
+| Detector | Lab | How it runs | Needs |
+|---|---|---|---|
+| YOLO11n | Lab 7 | Every 6th frame | `models/yolo11n.pt` (the Lab 7 file; git-ignored, copy it in) |
+| DeepFace emotion | Week 6 | Every 5th frame | Downloads its weights on the first run |
+| face_recognition | Week 6 | Every 15th frame | Photos in `data/faces/<Name>/` |
+
+- All of them share the one person camera.
+- Press **Y** in the brain window for YOLO boxes.
+
+**Installing the Phase 2 libraries into the `.venv`**, keeping MediaPipe's numpy and OpenCV:
+1. Install ultralytics, cmake, face_recognition and setuptools below 81:
+   ```bash
+   .venv/bin/pip install ultralytics cmake "setuptools<81" face_recognition
+   ```
+2. Install deepface and retina-face **without** their dependencies:
+   ```bash
+   .venv/bin/pip install --no-deps deepface==0.0.105 retina-face==0.0.19
+   ```
+3. Install deepface's other dependencies:
+   ```bash
+   .venv/bin/pip install gdown onnxruntime pandas
+   ```
+
+Step 2 skips their `opencv-contrib-python-headless` dependency, which would replace our OpenCV and break the camera windows.
 
 **No cameras?** Run the simulator:
 ```bash
@@ -169,7 +196,7 @@ No cameras needed. It runs:
 
 | Test | Checks |
 |---|---|
-| `tests/python/` | 39 unittest tests: gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
+| `tests/python/` | 45 unittest tests (lab-model tests run when the lab photo is on this Mac): gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
 | `TableStateTest` | 40 checks: order rules, menu, settings |
 | `SpinTest` | 25 checks: angle wrap-around, jitter, 30° stepping, radian rounding, clamping |
 | `SlicesTest` | 17 checks: slice index and hysteresis |

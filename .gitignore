@@ -9,3 +9,4 @@ gesture_templates.backup-*.json
 logs/
 evaluation/charts/
 data/faces/*/
+models/*.pt

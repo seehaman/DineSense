@@ -41,6 +41,8 @@ public final class Main {
         System.out.println("Session log: " + log.file());
         state.connect(waiter, log::log);
         waiter.setOnMyWay(state::helpAcknowledged);
+        SusLog susLog = new SusLog(root.resolve("logs"), log.file().getFileName().toString());
+        state.connectSus(susLog::save);
 
         SwingUtilities.invokeLater(() -> {
             TablePanel panel = new TablePanel(state);
@@ -83,6 +85,11 @@ public final class Main {
 
         @Override
         public void keyPressed(KeyEvent e) {
+            if (state.susActive()) {
+                susKey(e.getKeyCode());
+                repaint.run();
+                return;
+            }
             if (simulator != null && simulator.handle(e)) {
                 repaint.run();
                 return;
@@ -114,6 +121,15 @@ public final class Main {
                 case KeyEvent.VK_K:
                     state.toggleHelp();
                     break;
+                case KeyEvent.VK_Q:
+                    state.startSus();
+                    break;
+                case KeyEvent.VK_OPEN_BRACKET:
+                    state.startTask();
+                    break;
+                case KeyEvent.VK_CLOSE_BRACKET:
+                    state.endTask();
+                    break;
                 case KeyEvent.VK_LEFT:
                     state.moveCategory(-1);
                     break;
@@ -124,6 +140,19 @@ public final class Main {
                     return;
             }
             repaint.run();
+        }
+
+        /** While the questionnaire is open: 1-5 answer, arrows change, Enter confirms, Backspace goes back. */
+        private void susKey(int code) {
+            if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_5) {
+                state.susChoose(code - KeyEvent.VK_0);
+            } else if (code == KeyEvent.VK_LEFT || code == KeyEvent.VK_RIGHT) {
+                state.susStep(code == KeyEvent.VK_RIGHT ? 1 : -1);
+            } else if (code == KeyEvent.VK_ENTER) {
+                state.susNext();
+            } else if (code == KeyEvent.VK_BACK_SPACE) {
+                state.susPrevious();
+            }
         }
     }
 }

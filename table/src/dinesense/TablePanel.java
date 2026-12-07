@@ -54,6 +54,11 @@ public final class TablePanel extends JPanel {
         HelpPainter.paintOverlay(g, v, tableArea(w, h));
         HelpPainter.paintButton(g, v, w);
         HelpPainter.paintOffer(g, v, w);
+        if (v.sus != null) { // the questionnaire covers everything
+            SusPainter.paint(g, v, w, h);
+            g.dispose();
+            return;
+        }
         if (v.showHelp) { // on top of everything
             HelpOverlay.paint(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD,
                     bodyH - 2 * PAD));
@@ -128,7 +133,14 @@ public final class TablePanel extends JPanel {
     public void tap(int x, int y) {
         TableState.View v = state.view();
         Rectangle area = tableArea(getWidth(), getHeight());
-        if (v.help.phase == HelpDesk.Phase.CHOOSING) {
+        if (v.sus != null) {
+            for (int value = Sus.MIN; value <= Sus.MAX; value++) {
+                if (SusPainter.answer(value, getWidth(), getHeight()).contains(x, y)) {
+                    state.susChoose(value);
+                    state.susNext(); // a tap answers and moves on
+                }
+            }
+        } else if (v.help.phase == HelpDesk.Phase.CHOOSING) {
             HelpDesk.Reason[] reasons = HelpDesk.Reason.values();
             for (int i = 0; i < reasons.length; i++) {
                 if (HelpPainter.reasonCard(i, area).contains(x, y)) {

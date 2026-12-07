@@ -7,3 +7,4 @@ tests/results/
 tests/java/out/
 gesture_templates.backup-*.json
 logs/
+evaluation/charts/

@@ -54,6 +54,8 @@ public final class TableState {
         public final boolean showHelp;
         public final HelpDesk help;
         public final String offer; // "Need help?" text, or ""
+        public final Sus sus;      // the SUS questionnaire on screen, or null
+        public final int task;     // evaluation task number (0 = none running)
 
         View(TableState s, long now) {
             this.now = now;
@@ -82,6 +84,8 @@ public final class TableState {
             showHelp = s.showHelp;
             help = s.help;
             offer = now < s.offerUntil && !s.help.active() ? s.offerText : "";
+            sus = s.sus;
+            task = s.taskRunning ? s.task : 0;
         }
     }
 
@@ -122,6 +126,12 @@ public final class TableState {
     private final Map<String, Long> lastOffer = new HashMap<>();
     private long pieOpenedAt;
     private long lastAddAt;
+    private Sus sus;                      // null unless the questionnaire is on screen
+    private Spin susSpin = Spin.START;    // turning the menu card answers it
+    private java.util.function.Consumer<int[]> susResults = a -> { };
+    private int task;
+    private boolean taskRunning;
+    private final Map<Integer, Integer> lastDirection = new HashMap<>(); // per dish, for quantity reversals
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter) {
@@ -182,6 +192,14 @@ public final class TableState {
             return;
         }
         long now = clock.getAsLong();
+        if (sus != null) { // the card answers the questionnaire: every 30 degrees one step on the 1-5 scale
+            susSpin = susSpin.turnTo(angleDeg, settings.invertRotation);
+            if (susSpin.steps != 0) {
+                sus = sus.step(susSpin.steps, now);
+            }
+            pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now).withoutMovement(pie);
+            return;
+        }
         if (help.phase == HelpDesk.Phase.CHOOSING) { // the card picks the reason instead
             helpPie = helpPie.turn(angleDeg, settings.invertRotation, HelpDesk.Reason.values().length, now);
             help = help.highlight(HelpDesk.Reason.values()[helpPie.highlight], now);
@@ -217,6 +235,11 @@ public final class TableState {
             onStep.run();
             awaitingSendAnyway = false;
             log("quantity", "dish=" + dish.markerId + ";from=" + before + ";to=" + after);
+            int direction = Integer.signum(after - before);
+            Integer previous = lastDirection.put(dish.markerId, direction);
+            if (previous != null && previous != direction) {
+                log("correction", "type=reversal;dish=" + dish.markerId);
+            }
             if (after > before) {
                 lastAddAt = clock.getAsLong();
             }
@@ -252,6 +275,14 @@ public final class TableState {
     public synchronized void gesture(String name, float score) {
         lastGesture = String.format("%s (%.2f)", name, score);
         log("gesture", "name=" + name + ";score=" + String.format("%.2f", score));
+        if (sus != null) {
+            if (name.equals("check")) {
+                susNext();
+            } else if (name.startsWith("swipe")) {
+                susStep(name.equals("swipe_right") ? 1 : -1);
+            }
+            return;
+        }
         switch (name) {
             case "swipe_left":
                 moveCategory(-1);
@@ -308,6 +339,7 @@ public final class TableState {
         List<Dish> conflicts = order.conflicts(menu, profile.allergies);
         if (!conflicts.isEmpty() && !awaitingSendAnyway) {
             awaitingSendAnyway = true;
+            log("allergy_warning", "dishes=" + conflicts.size());
             say(profile.name + " is allergic to " + allergyText(conflicts) + ". Send anyway?  ✓ / Enter = send,  ✗ / Esc = no",
                     BannerKind.WARNING);
             return;
@@ -324,6 +356,7 @@ public final class TableState {
         }
         if (awaitingSendAnyway) {
             awaitingSendAnyway = false;
+            log("allergy_warning_heeded", "");
             say("Not sent. Change the order or send again.", BannerKind.INFO);
             return;
         }
@@ -333,7 +366,7 @@ public final class TableState {
             return;
         }
         order = order.without(dish.markerId);
-        log("correction", "removed=" + dish.markerId);
+        log("correction", "type=removed;dish=" + dish.markerId);
         if (pie.level == PieMenu.Level.QUANTITY && pie.dishMarker == dish.markerId) {
             pie = pie.toDishes(pie.category, dishIndex(dish.markerId), pieSlices(), clock.getAsLong());
         }
@@ -496,6 +529,82 @@ public final class TableState {
         log("help_offer", "kind=" + kind);
     }
 
+    // ---- evaluation: tasks and the SUS questionnaire (Lecture 8) ----
+
+    /** Where finished questionnaires go (logs/sus.csv). Set once at start-up. */
+    public synchronized void connectSus(java.util.function.Consumer<int[]> results) {
+        susResults = results;
+    }
+
+    /** [ key: the evaluator starts the next study task. */
+    public synchronized void startTask() {
+        if (taskRunning) {
+            endTask();
+        }
+        task++;
+        taskRunning = true;
+        log("task_start", "task=" + task);
+        say("Task " + task + " started", BannerKind.INFO);
+    }
+
+    /** ] key: the evaluator ends the current task. */
+    public synchronized void endTask() {
+        if (!taskRunning) {
+            return;
+        }
+        taskRunning = false;
+        log("task_end", "task=" + task);
+        say("Task " + task + " finished", BannerKind.INFO);
+    }
+
+    /** Q key: show the end-of-session SUS questionnaire. */
+    public synchronized void startSus() {
+        sus = Sus.start(clock.getAsLong());
+        susSpin = menuSession >= 0 && !Float.isNaN(pie.lastAngle) ? Spin.START.turnTo(pie.lastAngle, false) : Spin.START;
+        log("sus_start", "");
+    }
+
+    public synchronized boolean susActive() {
+        return sus != null;
+    }
+
+    /** Tap on a value, number keys 1-5. */
+    public synchronized void susChoose(int value) {
+        if (sus != null) {
+            sus = sus.choose(value, clock.getAsLong());
+        }
+    }
+
+    /** Swipe / arrow keys. */
+    public synchronized void susStep(int delta) {
+        if (sus != null) {
+            sus = sus.step(delta, clock.getAsLong());
+        }
+    }
+
+    /** ✓ / Enter: confirm this answer; after the 10th, save and close. */
+    public synchronized void susNext() {
+        if (sus == null) {
+            return;
+        }
+        sus = sus.next(clock.getAsLong());
+        if (sus.finished()) {
+            int[] answers = sus.answers();
+            double score = Sus.score(answers);
+            log("sus_done", "score=" + score);
+            susResults.accept(answers);
+            sus = null;
+            say(String.format("Thank you! SUS score %.1f", score), BannerKind.OK);
+        }
+    }
+
+    /** Backspace: previous statement. */
+    public synchronized void susPrevious() {
+        if (sus != null) {
+            sus = sus.previous(clock.getAsLong());
+        }
+    }
+
     // ---- pie menu ----
 
     /** Back one level: quantity -> dishes -> categories. Backspace, or the Back slice. */
@@ -629,6 +738,9 @@ public final class TableState {
                 .collect(Collectors.toList());
         ordersSent++;
         SentOrder sent = new SentOrder(ordersSent, profile.name, LocalTime.now(), lines, notes, order.total(menu));
+        if (!conflicts.isEmpty()) {
+            log("allergy_override", "dishes=" + conflicts.size());
+        }
         log("order_sent", "id=" + ordersSent + ";lines=" + lines.size() + ";total=" + sent.total
                 + ";allergy_overridden=" + !conflicts.isEmpty());
         order = Order.EMPTY;

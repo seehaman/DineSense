@@ -40,6 +40,7 @@ public final class WaiterWindow extends JFrame implements HelpListener {
     private IntConsumer onMyWay = id -> { };
     private Runnable onServed = () -> { };
     private final JLabel status = new JLabel(" ");
+    private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
 
     public WaiterWindow(int tableNumber) {
         super("DineSense waiter: table " + tableNumber);
@@ -52,7 +53,8 @@ public final class WaiterWindow extends JFrame implements HelpListener {
         list.add(empty);
         JScrollPane scroll = new JScrollPane(list);
         scroll.setBorder(null);
-        add(scroll, BorderLayout.CENTER);
+        tabs.addTab("Requests & orders", scroll);
+        add(tabs, BorderLayout.CENTER);
         JPanel top = new JPanel(new BorderLayout(12, 0));
         top.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         status.setFont(Theme.latin(Font.BOLD, Theme.TEXT_SMALL));
@@ -79,6 +81,11 @@ public final class WaiterWindow extends JFrame implements HelpListener {
             setVisible(true);
             toFront();
         });
+    }
+
+    /** Staff CRUD: the "Profiles" tab edits every customer record and saves it through the table. */
+    public void connectProfiles(TableState state) {
+        SwingUtilities.invokeLater(() -> tabs.addTab("Profiles", new ProfilesTab(state, this)));
     }
 
     /** Called when the waiter presses "Food served". */

@@ -69,6 +69,8 @@ public final class TableState {
         public final int party;
         public final Scene scene;
         public final String satisfaction;    // waiter-side signal, "" until sampled
+        public final ProfileEditor editor;   // the diner's allergies & favourites panel, or null
+        public final boolean visitChanges;   // the current customer has unsaved changes
 
         View(TableState s, long now) {
             this.now = now;
@@ -96,7 +98,7 @@ public final class TableState {
             simulated = s.simulated;
             showHelp = s.showHelp;
             help = s.help;
-            offer = now < s.offerUntil && !s.help.active() ? s.offerText : "";
+            offer = now < s.offerUntil && !s.help.active() && s.editor == null ? s.offerText : "";
             sus = s.sus;
             task = s.taskRunning ? s.task : 0;
             source = s.profileSource;
@@ -106,11 +108,17 @@ public final class TableState {
             party = s.scene.party();
             scene = s.scene;
             satisfaction = s.expressions.satisfaction;
+            editor = s.editor;
+            visitChanges = s.visit.containsKey(s.profile.name);
         }
     }
 
     public final Menu menu;
-    public final List<Profile> profiles;
+    private List<Profile> profiles;                       // saved customers (profiles.csv)
+    private final Map<String, Profile> visit = new HashMap<>(); // this visit's unsaved changes, by name
+    private ProfileEditor editor;                         // "My allergies & favourites" panel, or null
+    private Spin editorSpin = Spin.START;
+    private java.util.function.Consumer<List<Profile>> profileSaver = list -> { };
     public final Settings settings;
     private final LongSupplier clock;
     private final Consumer<SentOrder> waiter;
@@ -222,6 +230,14 @@ public final class TableState {
             return;
         }
         long now = clock.getAsLong();
+        if (editor != null) { // the card moves through the allergens
+            editorSpin = editorSpin.turnTo(angleDeg, settings.invertRotation);
+            if (editorSpin.steps != 0) {
+                editor = editor.step(editorSpin.steps);
+            }
+            pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now).withoutMovement(pie);
+            return;
+        }
         if (sus != null) { // the card answers the questionnaire: every 30 degrees one step on the 1-5 scale
             susSpin = susSpin.turnTo(angleDeg, settings.invertRotation);
             if (susSpin.steps != 0) {
@@ -306,6 +322,16 @@ public final class TableState {
     public synchronized void gesture(String name, float score) {
         lastGesture = String.format("%s (%.2f)", name, score);
         log("gesture", "name=" + name + ";score=" + String.format("%.2f", score));
+        if (editor != null) {
+            if (name.equals("check")) {
+                editorSelect();
+            } else if (name.equals("cross")) {
+                editorCancel();
+            } else if (name.startsWith("swipe")) {
+                editorStep(name.equals("swipe_right") ? 1 : -1);
+            }
+            return;
+        }
         if (sus != null) {
             if (name.equals("check")) {
                 susNext();
@@ -710,6 +736,158 @@ public final class TableState {
         waiterStatus.accept(line.toString());
     }
 
+    // ---- CRUD by context: the recognised diner edits their own record; staff edit all ----
+
+    public synchronized List<Profile> profiles() {
+        return List.copyOf(profiles);
+    }
+
+    /** Where saved profiles go (profiles.csv). Set once at start-up. */
+    public synchronized void connectProfiles(java.util.function.Consumer<List<Profile>> saver) {
+        profileSaver = saver;
+    }
+
+    /** ☆ on the highlighted dish in the dish pie (tap or V): add or remove a favourite for this visit. */
+    public synchronized void toggleFavourite() {
+        if (!pie.open || pie.level != PieMenu.Level.DISHES) {
+            say("Turn to a dish in the menu first, then ☆", BannerKind.INFO);
+            return;
+        }
+        List<Dish> dishes = menu.forPie(pie.category, profile);
+        if (pie.highlight >= dishes.size()) {
+            return;
+        }
+        Dish dish = dishes.get(pie.highlight);
+        boolean add = !profile.isFavourite(dish);
+        changeVisitProfile(profile.withFavourite(dish.markerId, add));
+        pie = pie.toDishes(pie.category, dishIndex(dish.markerId), pieSlices(), clock.getAsLong());
+        log("crud_favourite", "dish=" + dish.markerId + ";add=" + add);
+        say((add ? "★ " + dish.nameEn + " added to" : dish.nameEn + " removed from") + " your favourites"
+                + (profile.isGuest() ? " for this visit" : " — ✎ My allergies & favourites to save"), BannerKind.OK);
+    }
+
+    /** "My allergies & favourites" (tap or M). */
+    public synchronized void openProfileEditor() {
+        editor = ProfileEditor.open(profile, ProfileBook.allergens(menu), clock.getAsLong());
+        editorSpin = menuSession >= 0 && !Float.isNaN(pie.lastAngle) ? Spin.START.turnTo(pie.lastAngle, false)
+                : Spin.START;
+        log("crud_open", "");
+    }
+
+    public synchronized void editorToggle(String allergen) {
+        if (editor != null) {
+            editor = editor.toggle(allergen);
+        }
+    }
+
+    public synchronized void editorRemoveFavourite(int dish) {
+        if (editor != null) {
+            editor = editor.removeFavourite(dish);
+        }
+    }
+
+    public synchronized void editorStep(int delta) {
+        if (editor != null) {
+            editor = editor.step(delta);
+        }
+    }
+
+    /** ✓ in the panel: toggle the highlighted allergen, or on Done keep the changes for this visit. */
+    public synchronized void editorSelect() {
+        if (editor == null) {
+            return;
+        }
+        if (editor.onDone()) {
+            editorFinish(false);
+        } else {
+            editor = editor.toggleHighlighted();
+        }
+    }
+
+    /**
+     * Apply the panel. save=true writes the customer's record (consent given on the panel); Guests and
+     * save=false keep the changes for this visit only.
+     */
+    public synchronized void editorFinish(boolean save) {
+        if (editor == null) {
+            return;
+        }
+        Profile edited = editor.draft;
+        editor = null;
+        changeVisitProfile(edited);
+        boolean persist = save && !edited.isGuest();
+        if (persist) {
+            profiles = ProfileBook.upsert(profiles, new Profile(edited.name, deviceOf(edited.name), edited.allergies,
+                    edited.favourites));
+            visit.remove(edited.name);
+            profileSaver.accept(List.copyOf(profiles));
+        }
+        log("crud_update", "saved=" + persist + ";allergies=" + String.join("/", edited.allergies)
+                + ";favourites=" + edited.favourites.size());
+        say(persist ? "Saved — we'll remember this next time" : "Changed for this visit", BannerKind.OK);
+    }
+
+    public synchronized void editorCancel() {
+        editor = null;
+        say("No changes", BannerKind.INFO);
+    }
+
+    /** "Forget me": the first press asks, the second deletes the saved record and switches to Guest. */
+    public synchronized void forgetMe() {
+        if (editor == null || profile.isGuest()) {
+            return;
+        }
+        if (!editor.confirmForget) {
+            editor = editor.armForget();
+            return;
+        }
+        String name = profile.name;
+        profiles = ProfileBook.remove(profiles, name);
+        visit.remove(name);
+        editor = null;
+        rejectedFace = name;
+        profileSaver.accept(List.copyOf(profiles));
+        log("crud_delete", "name=" + name);
+        setProfile(Profile.GUEST);
+        profileSource = Source.GUEST;
+        profileManual = false;
+        say("Your saved details are deleted. Ask staff to delete your face photos too.", BannerKind.OK);
+    }
+
+    /** Staff "Profiles" tab: replace the whole list. Returns the problems; nothing changes unless it is empty. */
+    public synchronized List<String> replaceProfiles(List<Profile> next) {
+        List<String> problems = ProfileBook.problems(next, menu);
+        if (!problems.isEmpty()) {
+            return problems;
+        }
+        profiles = List.copyOf(next);
+        profileSaver.accept(profiles);
+        log("crud_staff", "profiles=" + profiles.size());
+        String current = profile.name;
+        visit.remove(current);
+        boolean stillThere = profiles.stream().anyMatch(p -> p.name.equalsIgnoreCase(current));
+        profile = Profile.guest(); // reload the current customer from the new list
+        setProfile(stillThere ? current : Profile.GUEST);
+        if (!stillThere) {
+            profileSource = Source.GUEST;
+        }
+        return problems;
+    }
+
+    public synchronized boolean editorOpen() {
+        return editor != null;
+    }
+
+    private void changeVisitProfile(Profile changed) {
+        profile = changed;
+        visit.put(changed.name, changed);
+        awaitingSendAnyway = false;
+    }
+
+    private String deviceOf(String name) {
+        return profiles.stream().filter(p -> p.name.equalsIgnoreCase(name)).map(p -> p.device).findFirst().orElse("");
+    }
+
     // ---- evaluation: tasks and the SUS questionnaire (Lecture 8) ----
 
     /** Where finished questionnaires go (logs/sus.csv). Set once at start-up. */
@@ -892,8 +1070,9 @@ public final class TableState {
     // ---- helpers ----
 
     private void setProfile(String name) {
-        Profile next = profiles.stream().filter(p -> p.name.equalsIgnoreCase(name)).findFirst()
+        Profile stored = profiles.stream().filter(p -> p.name.equalsIgnoreCase(name)).findFirst()
                 .orElse(Profile.guest());
+        Profile next = visit.getOrDefault(stored.name, stored); // keep this visit's changes
         if (next.name.equals(profile.name)) {
             return;
         }

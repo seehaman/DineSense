@@ -134,7 +134,7 @@ def main() -> None:
     log.info("Waiting for the Java table on %s:%d", config.HOST, link.port)
     threading.Thread(target=link.accept_forever, args=(stop,), daemon=True).start()
     if not args.no_bluetooth:
-        threading.Thread(target=tracker.scan_forever, args=(load_profiles(), stop), daemon=True).start()
+        threading.Thread(target=tracker.scan_forever, args=(load_profiles, stop), daemon=True).start()
 
     wrist_id = config.RIGHT_WRIST if args.hand == "right" else config.LEFT_WRIST
     try:

@@ -1,6 +1,6 @@
 # DineSense: Phase 2 progress scorecard
 
-8 Dec 2026 (updated after adding the lab models). All automated tests pass: 45 Python tests and 240 Java checks across 11 test groups.
+8 Dec 2026 (updated after adding the lab models). All automated tests pass: 46 Python tests and 266 Java checks across 12 test groups.
 
 > **Rubric source.** No rubric exists inside the project (no `docs/` or `course/`). The Phase 2 grading sheet below is the one copied from Moodle on 3 Nov 2026, in `~/HCI-Project/01-inventory-and-knowledge-base.md`.
 >
@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | 1 | Display AR object | 1 | ❌ missing | Not started (Lab 10) | 0 |
 | 2 | Object tracking | 1 | ✅ done | **Lab 7 YOLO11n** (the lab's `yolo11n.pt`, `model.predict(imgsz=640)`) in `brain/detectors.py`, every 6th frame of the shared camera. Feeds party size, drinks/food served and the phone hint (`Scene.java`). **Verified live:** `yolo_party size=1` in the session log. Demo: run the brain, press **Y** in its window for the boxes | 1 |
-| 3 | CRUD content based on context | 2 | ❌ missing | Order create/update/delete exists, but no diner- or staff-editable content tied to context (e.g. edit favourites/allergies) | 0 |
+| 3 | CRUD content based on context | 2 | ✅ done | The **recognised** diner (face/Bluetooth/keys) creates, reads, updates and deletes their own record: ☆ favourites in the dish pie, ✎ allergies & favourites, **Save for next visits** with consent, **Just this visit**, **Forget me**. Guests get visit-only allergies (and warnings). Staff CRUD in the waiter window's **Profiles** tab with validation; saved to `profiles.csv`, re-read by the brain. `CrudTest` 26 checks. Demo: `--sim`, `1` (Mona), `M`, tap allergens, Save | 2 |
 | 4 | Context awareness service (scenario) | 1 | ✅ done | Time of day greys dishes; Bluetooth/face/keys profile (favourites, ⚠ allergies); proactive "Need help?" on an allergy dish, 45 s browsing, confusion or phone. Demo: `table/run.sh --sim`, keys `1`, `T`, `N` + arrows | 1 |
 | 5 | Classifying trajectories (skeleton) | 1 | ✅ done | MediaPipe wrist path + DollarPy (`brain/gestures.py`, 14 recorded templates), plus the raised-hand trajectory for help (`brain/help.py`). Demo: `.venv/bin/python -m brain.brain --cam 0`, swipe / ✓ / ✗ / raise a hand | 1 |
 | 6 | Face identification | 1 | ✅ done (needs photos) | **Week 6 `face_recognition`** exactly as in `face.ipynb` (¼-size frame, `compare_faces` + closest `face_distance`; tolerance 0.5), plus consent, "Don't recognise me", "Not you? Switch", face > Bluetooth > Guest. Tested with the lab's photo (`FACE|Mona|0.98`). **Enrol real people** in `data/faces/Mona/`, `data/faces/Karim/` before the demo | 1 |
@@ -24,7 +24,7 @@
 | 10 | Writing results | 2 | 🟡 tooling only | `evaluation/analyze.py` prints task times, error rate, SUS mean/SD, help stats, and saves charts. Needs real data | 0 |
 | 11 | Evaluation feedback | 1 | ❌ missing | Needs results first | 0 |
 | — | **Bonus** | +2 | 🟡 candidate | **Call for assistance**: 3 triggers, reason picker, waiter alert with escalation, cancel, proactive offers (`HelpTest` 31 checks). Also SUS on the table | likely +1–2 |
-| | **Total** | **15** | | | **5 / 15** |
+| | **Total** | **15** | | | **7 / 15** |
 
 Also asked for in your brief, all done:
 - call for assistance (Task 1)
@@ -39,20 +39,21 @@ There's no NAVIGATOR marker any more; one menu card does that job.
 
 | Measure | Value |
 |---|---|
-| **Marks demonstrable now** | **5 / 15 = 33 %** (+ bonus candidate) |
-| Work done, weighted by marks (the ready experiment and results tooling at 50 %) | 5 + 1 + 0.5 = **6.5 / 15 = 43 %** |
+| **Marks demonstrable now** | **7 / 15 = 47 %** (+ bonus candidate) |
+| Work done, weighted by marks (the ready experiment and results tooling at 50 %) | 7 + 1 + 1 = **9 / 15 = 60 %** |
 
 ## 3. Path to 80 % (12 of 15 marks)
 
-Done since the first scorecard: YOLO, expressions and face ID (+3). **7 more marks** are needed, ordered by marks per hour:
+Done since the first scorecard: YOLO, expressions, face ID, CRUD (+5). **5 more marks** are needed, all in the evaluation:
 
 | Order | Task | Marks | Effort | Marks/hour |
 |---|---|---|---|---|
-| 1 | **Write results**: run `analyze.py` on the study data; write method, results, limitations | 2 | 3 h | 0.67 |
-| 2 | **CRUD by context**: diners add/remove favourites and allergies on the table (with consent); staff edit profiles; saved to `profiles.csv` | 2 | 4 h | 0.5 |
-| 3 | **Evaluation feedback**: fix the top 2–3 study findings, show before/after | 1 | 2 h | 0.5 |
-| 4 | **Run the evaluation experiment** with 8–10 participants, following the protocol | 2 | 5 h | 0.4 |
-| | **Total to 12 / 15 (80 %)** | +7 | **about 14 h** | |
+| 1 | **Run the evaluation experiment** with 8–10 participants, following `evaluation/study_protocol.md` | 2 | 5 h | 0.4 |
+| 2 | **Write results**: run `analyze.py` on the study data; write method, results, limitations | 2 | 3 h | 0.67 |
+| 3 | **Evaluation feedback**: fix the top 2–3 findings, show before/after | 1 | 2 h | 0.5 |
+| | **Total to 12 / 15 (80 %)** | +5 | **about 10 h** | |
+
+These must run in order: results need the experiment, and feedback needs the results.
 
 **Before any demo:** enrol face photos in `data/faces/` (15 minutes). **Beyond 80 %:** gaze heatmap of pie slices (Lab 8, 2 marks, about 5 h) and an AR dish preview (Lab 10, 1 mark, about 4 h).
 
@@ -73,7 +74,7 @@ Done since the first scorecard: YOLO, expressions and face ID (+3). **7 more mar
 
 ## 5. Open items
 
-- **`TableState.java` is about 950 lines**, over the 800-line rule. Split help, sensing and SUS into their own controllers next.
+- **`TableState.java` is 1,124 lines**, well over the 800-line rule. Split help, sensing, SUS and profile editing into their own controllers next (about 2 h, no behaviour change, the tests cover it).
 - **GitHub is behind.** The commits since `36600bb` (menu card and all of Phase 2) are not pushed.
 - The **Phase 2 marks discrepancy** (15 listed vs 40 announced) needs checking against the official sheet.
 - **Lab files** are in `~/Desktop/University/HCI/labs-phase2/`, outside the repo: course material, plus `models/yolo11n.pt`, which is git-ignored.

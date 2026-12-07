@@ -10,6 +10,7 @@ final class HelpOverlay {
         {"1 / 2 / 3", "Customer Mona / Karim / Guest"}, {"0", "Customer from Bluetooth again"},
         {"T", "Breakfast / dinner time"}, {"Enter", "✓ choose / confirm / send"}, {"Esc", "✗ cancel / remove last"},
         {"Backspace", "Back (pie) / previous category"}, {"Q", "SUS questionnaire"},
+        {"M / V", "My allergies & favourites / ☆ dish"},
         {"[  ]", "Start / end study task"}, {"← →", "Previous / next slice or category"},
         {"H", "Call a waiter (HELP)"}, {"K", "Show / hide keys"},
     };

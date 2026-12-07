@@ -125,6 +125,27 @@ class ContextTest(unittest.TestCase):
             tracker.apply_scan(found)
         self.assertEqual(changes, ["Mona", "Guest"])
 
+    def test_profiles_are_reloaded_every_scan(self):
+        changes, stop, calls = [], threading.Event(), []
+
+        def loader():
+            calls.append(1)
+            return [Profile("Mona", "Mona")] if len(calls) == 1 else [Profile("Karim", "Mona")]
+
+        def scanner():
+            if len(calls) >= 2:
+                stop.set()
+            return [Device("Mona's iPhone", "1")]
+
+        tracker = ProfileTracker(changes.append)
+        original = config.SCAN_INTERVAL_SECONDS
+        config.SCAN_INTERVAL_SECONDS = 0
+        try:
+            tracker.scan_forever(loader, stop, scanner=scanner)
+        finally:
+            config.SCAN_INTERVAL_SECONDS = original
+        self.assertEqual(changes, ["Mona", "Karim"])
+
     def test_failed_scan_means_guest_and_keeps_running(self):
         changes, stop = [], threading.Event()
         tracker = ProfileTracker(changes.append)

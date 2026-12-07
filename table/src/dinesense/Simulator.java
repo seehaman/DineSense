@@ -30,11 +30,11 @@ public final class Simulator {
                 toggleCard();
                 return true;
             case KeyEvent.VK_F: // fake face match: the next non-Guest profile
-                face = (face + 1) % state.profiles.size();
-                if (state.profiles.get(face).name.equals(Profile.GUEST)) {
-                    face = (face + 1) % state.profiles.size();
+                face = (face + 1) % state.profiles().size();
+                if (state.profiles().get(face).name.equals(Profile.GUEST)) {
+                    face = (face + 1) % state.profiles().size();
                 }
-                state.faceSeen(state.profiles.get(face).name, 0.9f);
+                state.faceSeen(state.profiles().get(face).name, 0.9f);
                 return true;
             case KeyEvent.VK_E: // fake sustained confusion
                 state.expression("fear");

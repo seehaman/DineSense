@@ -110,6 +110,8 @@ Python is optional in this mode.
 | `←` `→` | Previous / next slice or category |
 | `H` | Call for assistance (same as the HELP button) |
 | `K` | Show / hide the key list |
+| `M` / **✎ button** (order panel) | My allergies & favourites: tap allergens (or 1–5), remove favourites, then **Save for next visits** (Enter), **Just this visit** or **Cancel** (Esc). **Forget me** (tap twice) deletes your saved record |
+| `V` / **☆ button** (under the dish pie) | Add or remove the highlighted dish as a favourite |
 | `Q` | SUS questionnaire (end of a study session): tap, 1–5, ← →, or turn the card; Enter confirms; Backspace goes back |
 | `[` / `]` | Start / end a study task (logged) |
 | Consent card: `Enter` / `Esc` | Allow / don't allow face recognition |
@@ -163,6 +165,19 @@ Press **On my way** to answer. Unanswered requests re-alert every 60 s; the tabl
 
 The top line shows table status: party size, drinks and food served, and the mood signal. **Food served** starts the 30 s expression sample.
 
+## Customer profiles (CRUD by context)
+
+**Diners**, on the table. The record being edited is the customer the table recognised by face, Bluetooth or keys:
+- ☆ on a dish adds a favourite. ✎ opens allergies and favourites.
+- Changes apply at once **for this visit**. **Save for next visits** writes `profiles.csv` after the consent line on the panel.
+- **Guests** can declare allergies for their visit and get warnings, but nothing is saved.
+- **Forget me** deletes the record. Staff delete face photos by hand.
+
+**Staff**, in the waiter window's **Profiles** tab:
+- Add, edit and delete customers: name, Bluetooth device, allergies, favourite dish numbers.
+- **Save** checks names, known allergens and dish numbers before writing.
+- The Python brain re-reads `profiles.csv` on every Bluetooth scan.
+
 ## Privacy
 
 | Data | What happens |
@@ -171,7 +186,7 @@ The top line shows table status: party size, drinks and food served, and the moo
 | Face encodings vs photos | Only face encodings are compared. Camera frames, photos and video are **never stored**. Enrolment photos stay in `data/faces/<Name>/` on this computer; that folder is git-ignored |
 | Camera indicator | A green "camera on" icon shows whenever face or expression readings arrive |
 | Expressions | A smoothed signal (majority of 10 frames), never a single frame. It is only used to *offer* help and as a satisfaction signal next to SUS, never as a measure on its own |
-| Allergies | Allergies and favourites live in `profiles.csv` (demo profiles only) |
+| Allergies | Allergies and favourites live in `profiles.csv` (demo profiles only). Diners decide what is saved, and can delete it (**Forget me**) |
 | Study logs | `logs/` holds events and SUS answers, with no names except the demo profile name. Git-ignored |
 
 ## Evaluation (Lecture 8)
@@ -196,7 +211,7 @@ No cameras needed. It runs:
 
 | Test | Checks |
 |---|---|
-| `tests/python/` | 45 unittest tests (lab-model tests run when the lab photo is on this Mac): gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
+| `tests/python/` | 46 unittest tests (lab-model tests run when the lab photo is on this Mac): gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
 | `TableStateTest` | 40 checks: order rules, menu, settings |
 | `SpinTest` | 25 checks: angle wrap-around, jitter, 30° stepping, radian rounding, clamping |
 | `SlicesTest` | 17 checks: slice index and hysteresis |
@@ -205,6 +220,7 @@ No cameras needed. It runs:
 | `EndToEndTest` | 16 checks: real Python socket, reacTIVision-style UDP, real TUIO client |
 | `HelpTest` | 31 checks: help state machine (sent / acknowledged / escalated / cancelled), triggers, offers |
 | `SusTest` | 20 checks: SUS scoring, questionnaire input, task and correction logging |
+| `CrudTest` | 26 checks: save/load/validate profiles, guest visit-only allergies, favourites, save, cancel, forget me, staff edits |
 | `SensingTest` | 35 checks: profile priority and consent, expression confusion and satisfaction, YOLO scene rules |
 
 Screenshots go to `tests/results/`.

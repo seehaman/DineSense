@@ -76,11 +76,13 @@ class ProfileTracker:
             self.current = found
         self.on_change(found)
 
-    def scan_forever(self, profiles: list[Profile], stop: threading.Event,
+    def scan_forever(self, profiles: list[Profile] | Callable[[], list[Profile]], stop: threading.Event,
                      scanner: Callable[[], list[Device]] = scan_devices) -> None:
+        """profiles may be a loader: then profiles.csv is re-read every scan, so staff edits apply at once."""
         while not stop.is_set():
             try:
-                self.apply_scan(match_profile(scanner(), profiles))
+                current = profiles() if callable(profiles) else profiles
+                self.apply_scan(match_profile(scanner(), current))
             except Exception as error:  # Bluetooth off or not permitted: keep running as Guest
                 log.warning("Bluetooth scan failed: %s", error)
                 self.apply_scan(config.GUEST)

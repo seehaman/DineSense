@@ -43,6 +43,15 @@ public final class Main {
         waiter.setOnMyWay(state::helpAcknowledged);
         SusLog susLog = new SusLog(root.resolve("logs"), log.file().getFileName().toString());
         state.connectSus(susLog::save);
+        Path profilesFile = root.resolve("profiles.csv");
+        state.connectProfiles(list -> {
+            try {
+                ProfileBook.save(list, profilesFile);
+            } catch (IOException e) {
+                System.err.println("Could not save " + profilesFile + ": " + e.getMessage());
+            }
+        });
+        waiter.connectProfiles(state);
 
         SwingUtilities.invokeLater(() -> {
             TablePanel panel = new TablePanel(state);
@@ -93,6 +102,11 @@ public final class Main {
                 repaint.run();
                 return;
             }
+            if (state.editorOpen()) {
+                editorKey(e.getKeyCode());
+                repaint.run();
+                return;
+            }
             if (state.view().askFaceConsent && (e.getKeyCode() == KeyEvent.VK_ENTER
                     || e.getKeyCode() == KeyEvent.VK_ESCAPE)) {
                 state.faceConsent(e.getKeyCode() == KeyEvent.VK_ENTER);
@@ -133,6 +147,12 @@ public final class Main {
                 case KeyEvent.VK_Q:
                     state.startSus();
                     break;
+                case KeyEvent.VK_M:
+                    state.openProfileEditor();
+                    break;
+                case KeyEvent.VK_V:
+                    state.toggleFavourite();
+                    break;
                 case KeyEvent.VK_OPEN_BRACKET:
                     state.startTask();
                     break;
@@ -149,6 +169,20 @@ public final class Main {
                     return;
             }
             repaint.run();
+        }
+
+        /** While the allergies & favourites panel is open: 1-5 toggle, Enter saves (Guest: this visit), Esc cancels. */
+        private void editorKey(int code) {
+            List<String> allergens = state.view().editor.allergens;
+            if (code >= KeyEvent.VK_1 && code < KeyEvent.VK_1 + allergens.size()) {
+                state.editorToggle(allergens.get(code - KeyEvent.VK_1));
+            } else if (code == KeyEvent.VK_LEFT || code == KeyEvent.VK_RIGHT) {
+                state.editorStep(code == KeyEvent.VK_RIGHT ? 1 : -1);
+            } else if (code == KeyEvent.VK_ENTER) {
+                state.editorFinish(true);
+            } else if (code == KeyEvent.VK_ESCAPE) {
+                state.editorCancel();
+            }
         }
 
         /** While the questionnaire is open: 1-5 answer, arrows change, Enter confirms, Backspace goes back. */

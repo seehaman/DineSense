@@ -49,8 +49,11 @@ public final class TablePanel extends JPanel {
         StatusBar.paint(g, v, w, STATUS_H);
         paintMenu(g, v, new Rectangle(PAD, top + PAD, MENU_W - PAD, bodyH - 2 * PAD));
         paintTable(g, v, tableArea(w, h));
-        paintOrder(g, v, new Rectangle(w - ORDER_W, top + PAD, ORDER_W - PAD, bodyH - 2 * PAD));
+        paintOrder(g, v, orderArea(w, h));
         paintBanner(g, v, w, h);
+        if (v.editor != null) {
+            ProfilePainter.paintEditor(g, v, state.menu, tableArea(w, h));
+        }
         HelpPainter.paintOverlay(g, v, tableArea(w, h));
         SensingPainter.paintConsent(g, v, tableArea(w, h));
         HelpPainter.paintButton(g, v, w);
@@ -132,6 +135,36 @@ public final class TablePanel extends JPanel {
         return new Rectangle(MENU_W + PAD, STATUS_H + PAD, w - MENU_W - ORDER_W - 2 * PAD, bodyH - 2 * PAD);
     }
 
+    static Rectangle orderArea(int w, int h) {
+        int bodyH = h - STATUS_H - BANNER_H;
+        return new Rectangle(w - ORDER_W, STATUS_H + PAD, ORDER_W - PAD, bodyH - 2 * PAD);
+    }
+
+    /** Taps in the diner's allergies & favourites panel. */
+    private void tapEditor(TableState.View v, Rectangle area, int x, int y) {
+        ProfileEditor e = v.editor;
+        for (int i = 0; i < e.allergens.size(); i++) {
+            if (ProfilePainter.allergenTile(i, e.allergens.size(), area).contains(x, y)) {
+                state.editorToggle(e.allergens.get(i));
+            }
+        }
+        List<Dish> favs = ProfilePainter.favourites(e, state.menu);
+        for (int i = 0; i < favs.size() && i < 6; i++) {
+            if (ProfilePainter.favouriteChip(i, area).contains(x, y)) {
+                state.editorRemoveFavourite(favs.get(i).markerId);
+            }
+        }
+        if (ProfilePainter.saveButton(area).contains(x, y) && !e.draft.isGuest()) {
+            state.editorFinish(true);
+        } else if (ProfilePainter.visitButton(area).contains(x, y)) {
+            state.editorFinish(false);
+        } else if (ProfilePainter.cancelButton(area).contains(x, y)) {
+            state.editorCancel();
+        } else if (!e.draft.isGuest() && ProfilePainter.forgetButton(area).contains(x, y)) {
+            state.forgetMe();
+        }
+    }
+
     /** A tap or click: HELP button, a reason card, or "Cancel request". */
     public void tap(int x, int y) {
         TableState.View v = state.view();
@@ -147,6 +180,11 @@ public final class TablePanel extends JPanel {
         }
         if (v.notYou && SensingPainter.switchButton(area).contains(x, y)) {
             state.notYou();
+            repaint();
+            return;
+        }
+        if (v.editor != null && v.sus == null) {
+            tapEditor(v, area, x, y);
             repaint();
             return;
         }
@@ -166,6 +204,10 @@ public final class TablePanel extends JPanel {
             }
         } else if (v.help.phase == HelpDesk.Phase.SENT && HelpPainter.cancelButton(area).contains(x, y)) {
             state.cancelHelp();
+        } else if (v.pie.open && ProfilePainter.starButton(area).contains(x, y)) {
+            state.toggleFavourite();
+        } else if (ProfilePainter.editButton(orderArea(getWidth(), getHeight())).contains(x, y)) {
+            state.openProfileEditor();
         } else if (HelpPainter.button(getWidth()).contains(x, y)) {
             state.requestHelp(v.offer.isEmpty() ? HelpDesk.Trigger.BUTTON : HelpDesk.Trigger.OFFER);
         }
@@ -194,6 +236,7 @@ public final class TablePanel extends JPanel {
         }
         if (v.pie.open) {
             PiePainter.paint(g, v, state.menu, r);
+            ProfilePainter.paintStar(g, v, r);
         }
     }
 
@@ -211,7 +254,7 @@ public final class TablePanel extends JPanel {
         }
         for (int marker : markers) {
             Dish dish = state.menu.dish(marker);
-            if (dish == null || row > r.y + r.height - 150) {
+            if (dish == null || row > r.y + r.height - 230) { // room for the ✎ button and the total
                 continue;
             }
             int q = v.order.quantity(marker);
@@ -236,6 +279,7 @@ public final class TablePanel extends JPanel {
         Draw.text(g, "Total", x, bottom - 72, Theme.latin(Font.BOLD, Theme.TEXT_BODY), Theme.TEXT);
         Draw.textRight(g, v.order.total(state.menu) + " EGP", right, bottom - 72,
                 Theme.latin(Font.BOLD, Theme.TEXT_TITLE), Theme.BRASS);
+        ProfilePainter.paintEditButton(g, v, r);
         Draw.text(g, "lift card + ✓ send   ✗ remove last", x, bottom - 24, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
                 Theme.MUTED);
     }

@@ -1,0 +1,8 @@
+# Lab technologies (Lab 3 MediaPipe + bleak, Week 5 DollarPy). Python 3.11 or 3.12.
+# mediapipe 0.10.14 is the newest version with mp.solutions.holistic, but PyPI no longer offers it.
+# This project's .venv is a copy of a working environment; requirements-lock.txt lists its exact versions.
+mediapipe==0.10.14
+opencv-python==5.0.0.93
+numpy==2.5.4
+dollarpy==0.1.1
+bleak==3.0.2

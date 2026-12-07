@@ -2,6 +2,7 @@
 DineSense gesture recorder and tester.
 Uses MediaPipe Holistic (Lab 3) and DollarPy (Week 5 lab).
 
+Run from the project folder.
 Record templates:  python record_gestures.py
 Test recognition:  python record_gestures.py --test
 Options:           --cam 0 or 1     --hand right or left
@@ -16,47 +17,15 @@ Keys (test mode)
   Q = quit
 """
 import argparse
-import json
-import os
 
 import cv2
 import mediapipe as mp
-from dollarpy import Recognizer, Template, Point
+
+from brain import config
+from brain.brain import read_frame
+from brain.gestures import is_gesture_sized, load_templates, recognize, save_templates, wrist_from_results
 
 LABELS = {ord("1"): "swipe", ord("2"): "check", ord("3"): "cross"}
-FILE = "gesture_templates.json"
-MIN_POINTS = 10  # ignore accidental very short samples
-
-
-def load():
-    if os.path.exists(FILE):
-        with open(FILE) as f:
-            return json.load(f)
-    return {}
-
-
-def save(data):
-    with open(FILE, "w") as f:
-        json.dump(data, f)
-
-
-def build_recognizer(data):
-    templates = []
-    for label, samples in data.items():
-        for path in samples:
-            templates.append(Template(label, [Point(x, y, 1) for x, y in path]))
-    return Recognizer(templates) if templates else None
-
-
-def classify(recognizer, path):
-    result = recognizer.recognize([Point(x, y, 1) for x, y in path])
-    name, score = result[0], result[1]
-    # DollarPy compares the SHAPE of the path, not its direction,
-    # so a left and a right swipe look the same to it.
-    # The direction comes from where the hand started and ended.
-    if name == "swipe":
-        name = "swipe_right" if path[-1][0] > path[0][0] else "swipe_left"
-    return name, score
 
 
 def put(frame, text, y, color=(255, 255, 255)):
@@ -71,14 +40,11 @@ def main():
     ap.add_argument("--test", action="store_true")
     args = ap.parse_args()
 
-    wrist_id = 16 if args.hand == "right" else 15  # MediaPipe pose wrist landmarks
-    data = load()
-    recognizer = None
-    if args.test:
-        recognizer = build_recognizer(data)
-        if recognizer is None:
-            print("No templates yet. Record first: python record_gestures.py")
-            return
+    wrist_id = config.RIGHT_WRIST if args.hand == "right" else config.LEFT_WRIST
+    data = load_templates()
+    if args.test and not data:
+        print("No templates yet. Record first: python record_gestures.py")
+        return
 
     cap = cv2.VideoCapture(args.cam)
     if not cap.isOpened():
@@ -93,26 +59,28 @@ def main():
     label = "swipe"
     recording = False
     path = []
+    widths = []
     message = "Press SPACE to start a sample"
 
     while True:
-        ok, frame = cap.read()
-        if not ok:
+        frame = read_frame(cap)  # waits for a phone camera to warm up
+        if frame is None:
             print("Camera stopped sending frames.")
             break
-        frame = cv2.flip(frame, 1)  # mirror view, as in the Lab 3 notebook
-        h, w = frame.shape[:2]
+        # MediaPipe gets the unmirrored frame, so landmark 16 really is the right wrist.
+        # Only the preview is mirrored; wrist positions are converted to that mirrored view.
         results = holistic.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-
         if results.pose_landmarks:
-            draw.draw_landmarks(
-                frame, results.pose_landmarks, mp.solutions.holistic.POSE_CONNECTIONS
-            )
-            lm = results.pose_landmarks.landmark[wrist_id]
-            if lm.visibility > 0.5:
-                cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 12, (0, 255, 255), -1)
-                if recording:
-                    path.append((lm.x, lm.y))
+            draw.draw_landmarks(frame, results.pose_landmarks, mp.solutions.holistic.POSE_CONNECTIONS)
+        frame = cv2.flip(frame, 1)
+        h, w = frame.shape[:2]
+
+        wrist = wrist_from_results(results, wrist_id)
+        if wrist:
+            cv2.circle(frame, (int(wrist.x * w), int(wrist.y * h)), 12, (0, 255, 255), -1)
+            if recording:
+                path.append((wrist.x, wrist.y))
+                widths.append(wrist.shoulder_width)
 
         for i in range(1, len(path)):
             p1 = (int(path[i - 1][0] * w), int(path[i - 1][1] * h))
@@ -142,24 +110,29 @@ def main():
         if not args.test and key == ord("u") and not recording:
             if data.get(label):
                 data[label].pop()
-                save(data)
+                save_templates(data)
                 message = f"Removed last {label} sample"
         if key == ord(" "):
             if not recording:
                 recording = True
                 path = []
+                widths = []
                 message = "Recording... press SPACE when done"
             else:
                 recording = False
-                if len(path) < MIN_POINTS:
-                    message = "Too short, try again (move slower)"
+                width = sum(widths) / len(widths) if widths else 0
+                if not is_gesture_sized(path, width):
+                    message = "Too short or too small, try again (bigger movement)"
                 elif args.test:
-                    name, score = classify(recognizer, path)
-                    message = f"Recognised: {name} ({score:.2f})"
+                    result = recognize(data, path)
+                    if result is None or result.score < config.MIN_SCORE:
+                        message = "No gesture recognised"
+                    else:
+                        message = f"Recognised: {result.name} ({result.score:.2f})"
                     print(message)
                 else:
                     data.setdefault(label, []).append(path)
-                    save(data)
+                    save_templates(data)
                     message = f"Saved {label} sample #{len(data[label])}"
                     print(message)
 

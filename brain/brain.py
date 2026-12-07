@@ -1,0 +1,118 @@
+"""DineSense Python brain. Run from the project folder:  python -m brain.brain
+
+Camera loop (main thread, macOS needs windows there) -> MediaPipe -> DollarPy -> GESTURE lines.
+Bluetooth thread -> PROFILE lines. Socket thread waits for the Java table.
+Options: --cam N  --hand right|left  --no-camera  --no-bluetooth
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import threading
+import time
+
+from . import config
+from .context import ProfileTracker, load_profiles
+from .gestures import LiveGestures, load_templates, wrist_from_results
+from .link import TableLink, gesture_message, profile_message
+
+log = logging.getLogger("brain")
+CAMERA_WARMUP_TRIES = 60  # phone cameras can take a moment before the first frame
+
+
+def read_frame(cap):
+    for _ in range(CAMERA_WARMUP_TRIES):
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            return frame
+        time.sleep(0.05)
+    return None
+
+
+def put(cv2, frame, text: str, y: int, color=(255, 255, 255)) -> None:
+    cv2.putText(frame, text, (15, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4)
+    cv2.putText(frame, text, (15, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+
+def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int, stop: threading.Event) -> None:
+    import cv2
+    import mediapipe as mp
+
+    templates = load_templates()
+    missing = [g for g in config.GESTURES if g not in templates]
+    if missing:
+        log.warning("No recordings for %s. Record them with record_gestures.py", ", ".join(missing))
+    live = LiveGestures(templates, time.monotonic)
+
+    cap = cv2.VideoCapture(cam)
+    if not cap.isOpened() or read_frame(cap) is None:
+        raise SystemExit(f"Camera {cam} did not open. Try --cam 1, or allow Terminal to use the camera.")
+    holistic = mp.solutions.holistic.Holistic(
+        min_detection_confidence=config.MIN_DETECTION_CONFIDENCE,
+        min_tracking_confidence=config.MIN_TRACKING_CONFIDENCE,
+    )
+    last = "none yet"
+    try:
+        while not stop.is_set():
+            frame = read_frame(cap)
+            if frame is None:
+                log.error("Camera stopped sending frames")
+                break
+            results = holistic.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))  # unmirrored for MediaPipe
+            result = live.update(wrist_from_results(results, wrist_id))
+            if result:
+                last = f"{result.name} ({result.score:.2f})"
+                log.info("Gesture %s", last)
+                link.send(gesture_message(result.name, result.score))
+
+            view = cv2.flip(frame, 1)  # mirrored only for the person watching
+            if results.pose_landmarks:
+                h, w = view.shape[:2]
+                for (x1, y1), (x2, y2) in zip(live.path, live.path[1:]):
+                    cv2.line(view, (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h)), (0, 0, 255), 3)
+            state = "recording" if live.is_recording else "waiting for a gesture"
+            put(cv2, view, f"Customer: {tracker.current}   Java: {'connected' if link.connected else 'waiting'}", 30)
+            put(cv2, view, f"Gesture: {state}   last: {last}", 60, (0, 255, 255))
+            put(cv2, view, "Q quit", view.shape[0] - 20)
+            cv2.imshow("DineSense brain", view)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+    finally:
+        cap.release()
+        holistic.close()
+        cv2.destroyAllWindows()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    ap = argparse.ArgumentParser(description="DineSense Python brain")
+    ap.add_argument("--cam", type=int, default=0)
+    ap.add_argument("--hand", choices=["right", "left"], default="right")
+    ap.add_argument("--no-camera", action="store_true", help="socket and Bluetooth only")
+    ap.add_argument("--no-bluetooth", action="store_true", help="always Guest")
+    args = ap.parse_args()
+
+    stop = threading.Event()
+    link = TableLink(greeting=lambda: [profile_message(tracker.current)])  # tracker exists before Java connects
+    tracker = ProfileTracker(on_change=lambda name: link.send(profile_message(name)))
+    log.info("Waiting for the Java table on %s:%d", config.HOST, link.port)
+    threading.Thread(target=link.accept_forever, args=(stop,), daemon=True).start()
+    if not args.no_bluetooth:
+        threading.Thread(target=tracker.scan_forever, args=(load_profiles(), stop), daemon=True).start()
+
+    wrist_id = config.RIGHT_WRIST if args.hand == "right" else config.LEFT_WRIST
+    try:
+        if args.no_camera:
+            while True:
+                time.sleep(1)
+        else:
+            run_camera(link, tracker, args.cam, wrist_id, stop)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        link.close()
+
+
+if __name__ == "__main__":
+    main()

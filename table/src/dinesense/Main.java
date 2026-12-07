@@ -37,6 +37,10 @@ public final class Main {
         TableState state = new TableState(menu, profiles, Mode.forHour(LocalTime.now().getHour()),
                 System::currentTimeMillis, waiter::show, settings, settings.clickSound ? Sound::click : () -> { });
         state.setSimulated(sim);
+        EventLog log = new EventLog(root.resolve("logs"));
+        System.out.println("Session log: " + log.file());
+        state.connect(waiter, log::log);
+        waiter.setOnMyWay(state::helpAcknowledged);
 
         SwingUtilities.invokeLater(() -> {
             TablePanel panel = new TablePanel(state);
@@ -105,6 +109,9 @@ public final class Main {
                     state.back();
                     break;
                 case KeyEvent.VK_H:
+                    state.requestHelp(HelpDesk.Trigger.KEY);
+                    break;
+                case KeyEvent.VK_K:
                     state.toggleHelp();
                     break;
                 case KeyEvent.VK_LEFT:

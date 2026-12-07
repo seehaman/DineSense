@@ -2,7 +2,9 @@ package dinesense;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
@@ -19,6 +21,10 @@ public final class TableState {
     public static final long TUIO_ALIVE_MILLIS = 2000; // reacTIVision sends frames continuously while running
     public static final int MIN_QUANTITY = 0;
     public static final int MAX_QUANTITY = 10;
+    public static final int TABLE_NUMBER = 4;
+    public static final long OFFER_MILLIS = 10_000;        // how long a "Need help?" offer stays
+    public static final long OFFER_REPEAT_MILLIS = 120_000; // the same offer at most every 2 minutes
+    public static final long BROWSING_OFFER_MILLIS = 45_000;
 
     public enum BannerKind { INFO, OK, WARNING }
 
@@ -46,6 +52,8 @@ public final class TableState {
         public final long pieStepAt; // last quantity step, for the pulse
         public final boolean simulated;
         public final boolean showHelp;
+        public final HelpDesk help;
+        public final String offer; // "Need help?" text, or ""
 
         View(TableState s, long now) {
             this.now = now;
@@ -72,6 +80,8 @@ public final class TableState {
             pieStepAt = s.pieStepAt;
             simulated = s.simulated;
             showHelp = s.showHelp;
+            help = s.help;
+            offer = now < s.offerUntil && !s.help.active() ? s.offerText : "";
         }
     }
 
@@ -102,6 +112,16 @@ public final class TableState {
     private long pieStepAt = Long.MIN_VALUE / 2;
     private boolean simulated;
     private boolean showHelp;
+    private HelpDesk help = HelpDesk.IDLE;
+    private PieMenu helpPie = PieMenu.CLOSED; // turning the menu card while choosing a reason
+    private int helpIds;
+    private HelpListener helpListener = HelpListener.NONE;
+    private EventLog.Sink events = EventLog.NONE;
+    private String offerText = "";
+    private long offerUntil;
+    private final Map<String, Long> lastOffer = new HashMap<>();
+    private long pieOpenedAt;
+    private long lastAddAt;
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter) {
@@ -123,10 +143,24 @@ public final class TableState {
         return new View(this, clock.getAsLong());
     }
 
+    /** Set once at start-up: the waiter window and the session log. */
+    public synchronized void connect(HelpListener listener, EventLog.Sink sink) {
+        helpListener = listener;
+        events = sink;
+    }
+
+    private void log(String event, String detail) {
+        events.log(event, profile.name, detail);
+    }
+
     // ---- the menu card (TUIO) ----
 
     /** A marker was put on the table: the menu card opens the pie; any other marker is ignored. */
     public synchronized void placeCard(long sessionId, int markerId, float x, float y, float angleDeg) {
+        if (settings.isHelpMarker(markerId)) {
+            requestHelp(HelpDesk.Trigger.CARD);
+            return;
+        }
         if (!settings.isMenuMarker(markerId)) {
             say("Marker " + markerId + " is not the menu card (menu card is " + settings.menuMarker + ")",
                     BannerKind.INFO);
@@ -138,6 +172,7 @@ public final class TableState {
         }
         menuSession = sessionId;
         pie = PieMenu.openAt(currentCategoryIndex(), clock.getAsLong());
+        pieOpenedAt = clock.getAsLong();
         say("Menu open: turn the card to a category, ✓ to choose", BannerKind.INFO);
     }
 
@@ -147,6 +182,12 @@ public final class TableState {
             return;
         }
         long now = clock.getAsLong();
+        if (help.phase == HelpDesk.Phase.CHOOSING) { // the card picks the reason instead
+            helpPie = helpPie.turn(angleDeg, settings.invertRotation, HelpDesk.Reason.values().length, now);
+            help = help.highlight(HelpDesk.Reason.values()[helpPie.highlight], now);
+            pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now).withoutMovement(pie);
+            return;
+        }
         pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now);
         if (pie.level == PieMenu.Level.CATEGORIES) {
             categoryIndex = pie.highlight; // the menu panel follows the pie
@@ -175,6 +216,13 @@ public final class TableState {
         if (after != before) {
             onStep.run();
             awaitingSendAnyway = false;
+            log("quantity", "dish=" + dish.markerId + ";from=" + before + ";to=" + after);
+            if (after > before) {
+                lastAddAt = clock.getAsLong();
+            }
+            if (after > 0 && !dish.conflictsWith(profile.allergies).isEmpty()) {
+                offer("allergy", "Need help? Ask a waiter about " + dish.nameEn + " — press HELP or raise your hand");
+            }
             say(after == 0 ? dish.nameEn + ": none (turn clockwise to add)" : after + " × " + dish.nameEn,
                     BannerKind.INFO);
         } else {
@@ -185,8 +233,13 @@ public final class TableState {
 
     /** Called ~30 times a second by the screen timer: dwell selection, when switched on in config.properties. */
     public synchronized void tick() {
-        if (settings.dwellSelect && pie.dwellDone(clock.getAsLong())) {
+        long now = clock.getAsLong();
+        if (settings.dwellSelect && help.phase != HelpDesk.Phase.CHOOSING && pie.dwellDone(now)) {
             pieSelect();
+        }
+        tickHelp(now);
+        if (pie.open && now - Math.max(pieOpenedAt, lastAddAt) > BROWSING_OFFER_MILLIS) {
+            offer("browsing", "Need help choosing? Press HELP or raise your hand");
         }
     }
 
@@ -198,6 +251,7 @@ public final class TableState {
 
     public synchronized void gesture(String name, float score) {
         lastGesture = String.format("%s (%.2f)", name, score);
+        log("gesture", "name=" + name + ";score=" + String.format("%.2f", score));
         switch (name) {
             case "swipe_left":
                 moveCategory(-1);
@@ -218,6 +272,12 @@ public final class TableState {
 
     /** Swipe or arrow key: next/previous slice when the pie is open, otherwise next/previous category. */
     public synchronized void moveCategory(int step) {
+        if (help.phase == HelpDesk.Phase.CHOOSING) {
+            HelpDesk.Reason[] reasons = HelpDesk.Reason.values();
+            help = help.highlight(reasons[Math.floorMod(help.reason.ordinal() + step, reasons.length)],
+                    clock.getAsLong());
+            return;
+        }
         if (pie.open) {
             pieStep(step);
             return;
@@ -232,6 +292,10 @@ public final class TableState {
 
     /** ✓ gesture or Enter: choose in the pie; with the menu card lifted, send the order. */
     public synchronized void confirm() {
+        if (help.phase == HelpDesk.Phase.CHOOSING) {
+            chooseHelpReason(help.reason);
+            return;
+        }
         if (pie.open) {
             pieSelect();
             return;
@@ -254,6 +318,10 @@ public final class TableState {
 
     /** ✗ gesture or Esc: answer "no" to Send anyway, otherwise remove the last dish changed. */
     public synchronized void cancel() {
+        if (help.phase == HelpDesk.Phase.CHOOSING) {
+            cancelHelp();
+            return;
+        }
         if (awaitingSendAnyway) {
             awaitingSendAnyway = false;
             say("Not sent. Change the order or send again.", BannerKind.INFO);
@@ -265,6 +333,7 @@ public final class TableState {
             return;
         }
         order = order.without(dish.markerId);
+        log("correction", "removed=" + dish.markerId);
         if (pie.level == PieMenu.Level.QUANTITY && pie.dishMarker == dish.markerId) {
             pie = pie.toDishes(pie.category, dishIndex(dish.markerId), pieSlices(), clock.getAsLong());
         }
@@ -320,6 +389,111 @@ public final class TableState {
 
     public synchronized void setBrainConnected(boolean connected) {
         brainConnected = connected;
+    }
+
+    // ---- call for assistance ----
+
+    /** HELP button, HELP card, raised hand, H key or an accepted offer. A second call while waiting does nothing. */
+    public synchronized void requestHelp(HelpDesk.Trigger how) {
+        long now = clock.getAsLong();
+        if (help.phase == HelpDesk.Phase.SENT) {
+            say("Your request is already with the staff", BannerKind.INFO);
+            return;
+        }
+        if (help.active()) {
+            return;
+        }
+        help = help.open(how, now);
+        helpPie = PieMenu.openAt(HelpDesk.Reason.OTHER.ordinal(), now);
+        if (menuSession >= 0 && !Float.isNaN(pie.lastAngle)) {
+            helpPie = helpPie.turn(pie.lastAngle, settings.invertRotation, HelpDesk.Reason.values().length, now);
+        }
+        offerUntil = 0;
+        log("help_open", "trigger=" + how);
+        say("What do you need help with? Tap, turn the card or ✓", BannerKind.INFO);
+    }
+
+    /** Tap on a reason, or ✓ / Enter on the highlighted one. */
+    public synchronized void chooseHelpReason(HelpDesk.Reason reason) {
+        if (help.phase != HelpDesk.Phase.CHOOSING) {
+            return;
+        }
+        help = help.choose(reason, clock.getAsLong());
+        sendHelp();
+    }
+
+    /** "Cancel request" on the table. */
+    public synchronized void cancelHelp() {
+        HelpDesk before = help;
+        help = help.cancel(clock.getAsLong());
+        if (before.phase == HelpDesk.Phase.SENT) {
+            helpListener.cancelled(helpIds);
+            log("help_cancel", "id=" + helpIds + ";after_ms=" + (clock.getAsLong() - before.sentAt));
+            say("Request cancelled", BannerKind.INFO);
+        } else if (before.phase == HelpDesk.Phase.CHOOSING) {
+            log("help_cancel", "id=none;while=choosing");
+            say("No problem", BannerKind.INFO);
+        }
+    }
+
+    /** The waiter pressed "On my way". */
+    public synchronized void helpAcknowledged(int id) {
+        if (id != helpIds || help.phase != HelpDesk.Phase.SENT) {
+            return;
+        }
+        help = help.acknowledge(clock.getAsLong());
+        log("help_ack", "id=" + id + ";ms=" + help.timeToAcknowledge() + ";reason=" + help.reason
+                + ";trigger=" + help.trigger + ";alerts=" + help.alerts);
+        say("A waiter is on the way", BannerKind.OK);
+    }
+
+    /** Python saw sustained confusion (Task 3): offer help, never call on its own. */
+    public synchronized void confusion() {
+        offer("confusion", "Need help? Press HELP or raise your hand");
+    }
+
+    private void tickHelp(long now) {
+        HelpDesk before = help;
+        help = help.tick(now);
+        if (before.phase == HelpDesk.Phase.CHOOSING && help.phase == HelpDesk.Phase.SENT) {
+            sendHelp(); // nobody chose within 5 s: "Something else"
+        } else if (help.phase == HelpDesk.Phase.SENT && help.alerts > before.alerts) {
+            helpListener.escalated(helpIds, help.alerts);
+            log("help_escalate", "id=" + helpIds + ";alerts=" + help.alerts);
+            say("Still waiting — we've alerted the staff again", BannerKind.WARNING);
+        }
+    }
+
+    private void sendHelp() {
+        helpIds++;
+        List<String> lines = new ArrayList<>();
+        for (int marker : order.markers()) {
+            Dish dish = menu.dish(marker);
+            if (dish != null && order.quantity(marker) > 0) {
+                lines.add(order.quantity(marker) + " x " + dish.nameEn);
+            }
+        }
+        List<String> conflicts = order.conflicts(menu, profile.allergies).stream()
+                .map(d -> d.nameEn + " (" + String.join(", ", d.conflictsWith(profile.allergies)) + ")")
+                .collect(Collectors.toList());
+        HelpRequest request = new HelpRequest(helpIds, TABLE_NUMBER, help.reason, help.trigger, profile.name,
+                new ArrayList<>(profile.allergies), lines, conflicts, LocalTime.now());
+        log("help_sent", "id=" + helpIds + ";reason=" + help.reason + ";trigger=" + help.trigger
+                + ";conflicts=" + conflicts.size());
+        say("Request sent — " + help.reason.label, BannerKind.OK);
+        helpListener.sent(request);
+    }
+
+    /** A "Need help?" offer: shown, never acted on by itself; each kind at most every 2 minutes. */
+    private void offer(String kind, String text) {
+        long now = clock.getAsLong();
+        if (help.active() || now - lastOffer.getOrDefault(kind, Long.MIN_VALUE / 2) < OFFER_REPEAT_MILLIS) {
+            return;
+        }
+        lastOffer.put(kind, now);
+        offerText = text;
+        offerUntil = now + OFFER_MILLIS;
+        log("help_offer", "kind=" + kind);
     }
 
     // ---- pie menu ----
@@ -455,6 +629,8 @@ public final class TableState {
                 .collect(Collectors.toList());
         ordersSent++;
         SentOrder sent = new SentOrder(ordersSent, profile.name, LocalTime.now(), lines, notes, order.total(menu));
+        log("order_sent", "id=" + ordersSent + ";lines=" + lines.size() + ";total=" + sent.total
+                + ";allergy_overridden=" + !conflicts.isEmpty());
         order = Order.EMPTY;
         say("Order sent to the waiter", BannerKind.OK);
         waiter.accept(sent);

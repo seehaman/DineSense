@@ -56,8 +56,8 @@ public final class SimulatorTest {
 
         check("simulator starts with the key help", s.view().showHelp && s.view().simulated);
         snapshot(panel, "sim-0-help");
-        press(keys, s, KeyEvent.VK_H);
-        check("H hides the help", !s.view().showHelp);
+        press(keys, s, KeyEvent.VK_K);
+        check("K hides the key list", !s.view().showHelp);
         press(keys, s, KeyEvent.VK_1);
         check("1 picks Mona", s.view().profile.name.equals("Mona"));
 

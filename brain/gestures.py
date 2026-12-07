@@ -101,6 +101,10 @@ class LiveGestures:
         self.started_at: Optional[float] = None
         self.rest_since: Optional[float] = None
 
+    def cancel(self) -> None:
+        """Drop the movement in progress (e.g. the hand went up to call a waiter)."""
+        self._reset()
+
     @property
     def is_recording(self) -> bool:
         return self.started_at is not None

@@ -26,7 +26,7 @@ final class StatusBar {
                 v.profile.name.equals(Profile.GUEST) ? Theme.TEXT : Theme.BRASS, null);
         x = chip(g, x, h, "MENU", v.mode.label + (v.modeManual ? " (key)" : ""), Theme.TEXT, null);
         if (v.simulated) {
-            x = chip(g, x, h, "MARKERS", "Simulator (H keys)", Theme.TEXT, Theme.INFO);
+            x = chip(g, x, h, "MARKERS", "Simulator (K keys)", Theme.TEXT, Theme.INFO);
         } else {
             x = chip(g, x, h, "MARKERS", v.tuioAlive ? "Connected" : "No signal", Theme.TEXT,
                     v.tuioAlive ? Theme.OK : Theme.DANGER);

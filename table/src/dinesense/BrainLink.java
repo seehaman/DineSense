@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Lab 2 socket client: connects to the Python brain and turns its lines into TableState calls.
  * Reconnects every few seconds, so Python and Java can be started in any order.
- *   PROFILE|Mona            GESTURE|check|0.87
+ *   PROFILE|Mona            GESTURE|check|0.87            HELP|gesture
  */
 public final class BrainLink extends Thread {
     public static final String HOST = "localhost";
@@ -68,6 +68,8 @@ public final class BrainLink extends Thread {
             } catch (NumberFormatException e) {
                 System.err.println("Ignoring bad gesture message: " + line);
             }
+        } else if (parts.length == 2 && parts[0].equals("HELP")) {
+            state.requestHelp(HelpDesk.Trigger.GESTURE);
         } else if (!line.isBlank()) {
             System.err.println("Ignoring unknown message: " + line);
         }

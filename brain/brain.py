@@ -14,7 +14,8 @@ import time
 from . import config
 from .context import ProfileTracker, load_profiles
 from .gestures import LiveGestures, load_templates, wrist_from_results
-from .link import TableLink, gesture_message, profile_message
+from .help import RaisedHand, hand_raised
+from .link import TableLink, gesture_message, help_message, profile_message
 
 log = logging.getLogger("brain")
 CAMERA_WARMUP_TRIES = 60  # phone cameras can take a moment before the first frame
@@ -43,6 +44,7 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
     if missing:
         log.warning("No recordings for %s. Record them with record_gestures.py", ", ".join(missing))
     live = LiveGestures(templates, time.monotonic)
+    raiser = RaisedHand(time.monotonic)
 
     cap = cv2.VideoCapture(cam)
     if not cap.isOpened() or read_frame(cap) is None:
@@ -59,7 +61,16 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
                 log.error("Camera stopped sending frames")
                 break
             results = holistic.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))  # unmirrored for MediaPipe
-            result = live.update(wrist_from_results(results, wrist_id))
+            raised = hand_raised(results)
+            if raised:
+                live.cancel()  # a hand going up to call a waiter is not a swipe or a check
+                result = None
+            else:
+                result = live.update(wrist_from_results(results, wrist_id))
+            if raiser.update(raised):
+                last = "raised hand: HELP"
+                log.info("Raised hand: calling a waiter")
+                link.send(help_message())
             if result:
                 last = f"{result.name} ({result.score:.2f})"
                 log.info("Gesture %s", last)

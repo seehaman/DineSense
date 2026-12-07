@@ -27,6 +27,11 @@ MAX_GESTURE_SECONDS = 3.0  # longer movements are dropped
 MIN_SCORE = 0.4            # DollarPy scores below this are "no gesture"
 SPEED_SMOOTHING_FRAMES = 3
 
+# Call for assistance: raised hand
+RAISE_MARGIN = 0.6           # wrist must be this many shoulder widths above the nose (above the head)
+RAISE_HOLD_SECONDS = 1.0
+RAISE_COOLDOWN_SECONDS = 10.0
+
 # Bluetooth (Lab 3, bleak)
 SCAN_SECONDS = 4.0
 SCAN_INTERVAL_SECONDS = 10.0

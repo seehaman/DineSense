@@ -75,6 +75,19 @@ public final class PieMenu {
                 next != highlight ? now : changedAt);
     }
 
+    /**
+     * The card turned while something else (the help picker) used the turn: keep this pie's angle tracking up to
+     * date, but keep the highlight, quantity and dwell of {@code before}, so nothing changes underneath.
+     */
+    public PieMenu withoutMovement(PieMenu before) {
+        if (!open || Float.isNaN(virtual)) {
+            return this;
+        }
+        float ref = before.reference + (virtual - (Float.isNaN(before.virtual) ? virtual : before.virtual));
+        return new PieMenu(open, level, before.highlight, category, dishMarker, virtual, ref, lastAngle,
+                before.lastMoveAt, before.armed, Spin.START.turnTo(virtual, false), before.changedAt); // no half step left
+    }
+
     /** Swipe or arrow key: move the highlight by one slice and keep the card aimed at it. */
     public PieMenu step(int delta, int slices, long now) {
         int next = Math.floorMod(highlight + delta, Math.max(1, slices));

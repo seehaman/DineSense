@@ -10,7 +10,7 @@ final class HelpOverlay {
         {"1 / 2 / 3", "Customer Mona / Karim / Guest"}, {"0", "Customer from Bluetooth again"},
         {"T", "Breakfast / dinner time"}, {"Enter", "✓ choose / confirm / send"}, {"Esc", "✗ cancel / remove last"},
         {"Backspace", "Back (pie) / previous category"}, {"← →", "Previous / next slice or category"},
-        {"H", "Show / hide keys"},
+        {"H", "Call a waiter (HELP)"}, {"K", "Show / hide keys"},
     };
     private static final String[][] SIM_KEYS = {
         {"N", "Put down / lift the menu card"}, {"← →", "Turn the menu card 15°"},
@@ -30,7 +30,7 @@ final class HelpOverlay {
         Draw.panel(g, x, y, w, h, Theme.SURFACE_HI);
         Draw.outline(g, x, y, w, h, Theme.BRASS, 1.5f);
         Draw.text(g, "Keys", x + 24, y + 48, Theme.latin(Font.BOLD, Theme.TEXT_TITLE - 4), Theme.BRASS);
-        Draw.textRight(g, "H to close", x + w - 24, y + 46, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
+        Draw.textRight(g, "K to close", x + w - 24, y + 46, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
         int row = y + 92;
         row = rows(g, TABLE_KEYS, x + 24, row);
         if (v.simulated) {

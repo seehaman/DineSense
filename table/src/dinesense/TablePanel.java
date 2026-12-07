@@ -24,6 +24,12 @@ public final class TablePanel extends JPanel {
 
     public TablePanel(TableState state) {
         this.state = state;
+        addMouseListener(new java.awt.event.MouseAdapter() { // mouse and touch screens
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                tap(e.getX(), e.getY());
+            }
+        });
         setPreferredSize(new Dimension(1440, 900));
         setBackground(Theme.BG);
     }
@@ -42,9 +48,12 @@ public final class TablePanel extends JPanel {
         int bodyH = h - STATUS_H - BANNER_H;
         StatusBar.paint(g, v, w, STATUS_H);
         paintMenu(g, v, new Rectangle(PAD, top + PAD, MENU_W - PAD, bodyH - 2 * PAD));
-        paintTable(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD, bodyH - 2 * PAD));
+        paintTable(g, v, tableArea(w, h));
         paintOrder(g, v, new Rectangle(w - ORDER_W, top + PAD, ORDER_W - PAD, bodyH - 2 * PAD));
         paintBanner(g, v, w, h);
+        HelpPainter.paintOverlay(g, v, tableArea(w, h));
+        HelpPainter.paintButton(g, v, w);
+        HelpPainter.paintOffer(g, v, w);
         if (v.showHelp) { // on top of everything
             HelpOverlay.paint(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD,
                     bodyH - 2 * PAD));
@@ -109,6 +118,31 @@ public final class TablePanel extends JPanel {
         return h;
     }
 
+    /** The middle of the screen, where the pie and the help picker are drawn. */
+    static Rectangle tableArea(int w, int h) {
+        int bodyH = h - STATUS_H - BANNER_H;
+        return new Rectangle(MENU_W + PAD, STATUS_H + PAD, w - MENU_W - ORDER_W - 2 * PAD, bodyH - 2 * PAD);
+    }
+
+    /** A tap or click: HELP button, a reason card, or "Cancel request". */
+    public void tap(int x, int y) {
+        TableState.View v = state.view();
+        Rectangle area = tableArea(getWidth(), getHeight());
+        if (v.help.phase == HelpDesk.Phase.CHOOSING) {
+            HelpDesk.Reason[] reasons = HelpDesk.Reason.values();
+            for (int i = 0; i < reasons.length; i++) {
+                if (HelpPainter.reasonCard(i, area).contains(x, y)) {
+                    state.chooseHelpReason(reasons[i]);
+                }
+            }
+        } else if (v.help.phase == HelpDesk.Phase.SENT && HelpPainter.cancelButton(area).contains(x, y)) {
+            state.cancelHelp();
+        } else if (HelpPainter.button(getWidth()).contains(x, y)) {
+            state.requestHelp(v.offer.isEmpty() ? HelpDesk.Trigger.BUTTON : HelpDesk.Trigger.OFFER);
+        }
+        repaint();
+    }
+
     private void paintTable(Graphics2D g, TableState.View v, Rectangle r) {
         g.setPaint(new GradientPaint(r.x, r.y, Theme.FELT, r.x, r.y + r.height, Theme.BG));
         g.fill(new java.awt.geom.RoundRectangle2D.Float(r.x, r.y, r.width, r.height, Theme.RADIUS, Theme.RADIUS));
@@ -118,6 +152,9 @@ public final class TablePanel extends JPanel {
             }
         }
         if (!v.pie.open) {
+            if (v.help.phase == HelpDesk.Phase.CHOOSING) {
+                return; // the help picker covers the table
+            }
             String hint = v.order.hasItems() ? "✓ to send your order, or put the menu card back"
                     : "Put the menu card on the table";
             Draw.textCentered(g, hint, r.x + r.width / 2, r.y + r.height / 2, Theme.latin(Font.BOLD, Theme.TEXT_BODY + 2),

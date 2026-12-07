@@ -3,6 +3,7 @@
 One UTF-8 line per message, fields separated by '|':
     PROFILE|<name>                 customer found by Bluetooth (Mona, Karim, Guest)
     GESTURE|<label>|<score>        swipe_left, swipe_right, check, cross
+    HELP|gesture                   a raised hand: call for assistance
 """
 from __future__ import annotations
 
@@ -22,6 +23,10 @@ def profile_message(name: str) -> str:
 
 def gesture_message(label: str, score: float) -> str:
     return f"GESTURE|{label}|{score:.2f}"
+
+
+def help_message() -> str:
+    return "HELP|gesture"
 
 
 class TableLink:

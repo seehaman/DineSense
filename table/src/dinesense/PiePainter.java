@@ -24,12 +24,14 @@ final class PiePainter {
         final String category; // for the icon, level 1 only
         final boolean warn;
         final boolean favourite;
+        final boolean available; // served at this time of day
 
-        Slice(String label, String category, boolean warn, boolean favourite) {
+        Slice(String label, String category, boolean warn, boolean favourite, boolean available) {
             this.label = label;
             this.category = category;
             this.warn = warn;
             this.favourite = favourite;
+            this.available = available;
         }
     }
 
@@ -72,17 +74,18 @@ final class PiePainter {
         List<Slice> out = new ArrayList<>();
         if (v.pie.level == PieMenu.Level.CATEGORIES) {
             for (String category : v.categories) {
-                boolean warn = menu.inCategory(category, v.mode).stream()
-                        .anyMatch(d -> !d.conflictsWith(v.profile.allergies).isEmpty());
-                out.add(new Slice(category, category, warn, false));
+                List<Dish> dishes = menu.inCategory(category);
+                boolean warn = dishes.stream().anyMatch(d -> !d.conflictsWith(v.profile.allergies).isEmpty());
+                boolean available = dishes.stream().anyMatch(d -> d.isServedIn(v.mode));
+                out.add(new Slice(category, category, warn, false, available));
             }
             return out;
         }
         for (Dish dish : v.pieDishes) {
             out.add(new Slice(dish.nameEn, null, !dish.conflictsWith(v.profile.allergies).isEmpty(),
-                    v.profile.isFavourite(dish)));
+                    v.profile.isFavourite(dish), dish.isServedIn(v.mode)));
         }
-        out.add(new Slice("← Back", null, false, false));
+        out.add(new Slice("← Back", null, false, false, true));
         return out;
     }
 
@@ -98,7 +101,7 @@ final class PiePainter {
         // Java arcs start at 3 o'clock and go counter-clockwise, so convert
         float start = 90f - (i * size) - GAP_DEG / 2;
         Arc2D.Float arc = new Arc2D.Float(cx + ox - r, cy + oy - r, 2 * r, 2 * r, start, -(size - GAP_DEG), Arc2D.PIE);
-        Color base = s.warn ? Theme.DANGER_BG : Theme.SURFACE_HI;
+        Color base = !s.available ? Theme.SURFACE : s.warn ? Theme.DANGER_BG : Theme.SURFACE_HI;
         g.setColor(on ? (s.warn ? Theme.DANGER : Theme.BRASS) : base);
         g.fill(arc);
         if (on) {
@@ -110,7 +113,7 @@ final class PiePainter {
         int lr = (hole + r) / 2;
         int lx = cx + ox + (int) Math.round(Math.cos(rad) * lr);
         int ly = cy + oy + (int) Math.round(Math.sin(rad) * lr);
-        Color ink = on ? Theme.BG : s.warn ? Theme.DANGER : Theme.TEXT;
+        Color ink = on ? Theme.BG : !s.available ? Theme.alpha(Theme.MUTED, 0.7f) : s.warn ? Theme.DANGER : Theme.TEXT;
         if (s.category != null) {
             Icons.category(g, s.category, lx, ly - 22, 34, ink);
         }
@@ -122,6 +125,9 @@ final class PiePainter {
         for (int k = 0; k < lines.size(); k++) {
             Draw.textCentered(g, lines.get(k), lx, y0 + k * 24, font, ink);
         }
+        if (!s.available) {
+            Draw.textCentered(g, "not now", lx, y0 + lines.size() * 24, Theme.latin(Font.PLAIN, 16), ink);
+        }
     }
 
     private static void centreCategory(Graphics2D g, TableState.View v, Menu menu, Slice s, int cx, int cy,
@@ -129,10 +135,13 @@ final class PiePainter {
         Icons.category(g, s.label, cx, cy - 46, 54, Theme.BRASS);
         Font name = Theme.latin(Font.BOLD, Theme.TEXT_BODY + 2);
         Draw.textCentered(g, Draw.fit(g, s.label, name, 2 * hole - 40), cx, cy + 22, name, Theme.TEXT);
-        int count = menu.inCategory(s.label, v.mode).size();
-        Draw.textCentered(g, count + (count == 1 ? " dish" : " dishes"), cx, cy + 54,
-                Theme.latin(Font.PLAIN, Theme.TEXT_SMALL + 2), Theme.MUTED);
-        Draw.textCentered(g, "hold still or ✓", cx, cy + 86, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
+        List<Dish> dishes = menu.inCategory(s.label);
+        long now = dishes.stream().filter(d -> d.isServedIn(v.mode)).count();
+        String count = now == dishes.size() ? dishes.size() + " dishes"
+                : now == 0 ? dishes.get(0).servedLabel() : now + " of " + dishes.size() + " now";
+        Draw.textCentered(g, count, cx, cy + 54, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL + 2),
+                now == 0 ? Theme.DANGER : Theme.MUTED);
+        Draw.textCentered(g, "✓ to choose", cx, cy + 86, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
     }
 
     private static void centreDish(Graphics2D g, TableState.View v, int cx, int cy, int hole) {
@@ -165,6 +174,10 @@ final class PiePainter {
                 : (conflict ? "⚠ " : "") + String.join(" · ", dish.allergens);
         Draw.textCentered(g, Draw.fit(g, allergens, Theme.latin(Font.BOLD, Theme.TEXT_SMALL - 2), w), cx, y + 6,
                 Theme.latin(Font.BOLD, Theme.TEXT_SMALL - 2), conflict ? Theme.DANGER : Theme.OK);
+        if (!dish.isServedIn(v.mode)) {
+            Draw.textCentered(g, dish.servedLabel(), cx, y + 32, Theme.latin(Font.BOLD, Theme.TEXT_SMALL - 2),
+                    Theme.BRASS);
+        }
     }
 
     private static void paintQuantity(Graphics2D g, TableState.View v, Menu menu, int cx, int cy, int radius) {

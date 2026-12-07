@@ -56,8 +56,8 @@ public final class TablePanel extends JPanel {
         Draw.panel(g, r.x, r.y, r.width, r.height, Theme.SURFACE);
         int x = r.x + PAD;
         int inner = r.width - 2 * PAD;
-        Draw.text(g, (v.mode.label + " menu").toUpperCase(), x, r.y + 36, Theme.latin(Font.BOLD, Theme.TEXT_SMALL),
-                Theme.MUTED);
+        Draw.text(g, ("Menu · " + v.mode.label + " time").toUpperCase(), x, r.y + 36,
+                Theme.latin(Font.BOLD, Theme.TEXT_SMALL), Theme.MUTED);
         Draw.text(g, v.category, x, r.y + 80, Theme.latin(Font.BOLD, Theme.TEXT_TITLE), Theme.BRASS);
         // position among the categories, so swiping has a visible effect
         int dots = v.categories.size();
@@ -66,40 +66,43 @@ public final class TablePanel extends JPanel {
             Draw.dot(g, x + 6 + i * 22, r.y + 102, on ? 6 : 4, on ? Theme.BRASS : Theme.LINE);
         }
         int row = r.y + 126;
-        for (Dish dish : state.menu.inCategory(v.category, v.mode)) {
+        for (Dish dish : state.menu.inCategory(v.category)) {
             row += menuRow(g, v, dish, x - 8, row, inner + 16) + 10;
             if (row > r.y + r.height - 60) {
                 break;
             }
         }
-        Draw.text(g, "← swipe →  for more", x, r.y + r.height - 22, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
+        Draw.text(g, "turn the menu card to browse", x, r.y + r.height - 22, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
                 Theme.MUTED);
     }
 
     private int menuRow(Graphics2D g, TableState.View v, Dish dish, int x, int y, int w) {
         boolean conflict = !dish.conflictsWith(v.profile.allergies).isEmpty();
         boolean ordered = v.order.quantity(dish.markerId) > 0;
+        boolean available = dish.isServedIn(v.mode);
         int h = 98;
         Draw.panel(g, x, y, w, h, conflict ? Theme.DANGER_BG : ordered ? Theme.SURFACE_HI : Theme.SURFACE);
         if (conflict) {
             Draw.outline(g, x, y, w, h, Theme.DANGER, 2f);
         }
-        // the number printed on the physical card
-        Draw.dot(g, x + 28, y + 30, 18, conflict ? Theme.DANGER : Theme.BADGE);
-        Draw.textCentered(g, String.valueOf(dish.markerId), x + 28, y + 38, Theme.latin(Font.BOLD, Theme.TEXT_SMALL),
-                Theme.TEXT);
+        // quantity already ordered, or a dot
+        Draw.dot(g, x + 28, y + 30, 18, ordered ? Theme.BRASS : conflict ? Theme.DANGER : Theme.BADGE);
+        Draw.textCentered(g, ordered ? String.valueOf(v.order.quantity(dish.markerId)) : "·", x + 28, y + 38,
+                Theme.latin(Font.BOLD, Theme.TEXT_SMALL), ordered ? Theme.BG : Theme.TEXT);
         String star = v.profile.isFavourite(dish) ? "★ " : "";
         Font name = Theme.latin(Font.BOLD, Theme.TEXT_BODY);
         Font priceFont = Theme.latin(Font.BOLD, Theme.TEXT_SMALL + 2);
         String price = String.valueOf(dish.price);
         int priceW = g.getFontMetrics(priceFont).stringWidth(price) + 16;
         int nx = Draw.text(g, star, x + 56, y + 38, name, Theme.BRASS);
-        Draw.text(g, Draw.fit(g, dish.nameEn, name, w - 56 - 12 - priceW - nx), x + 56 + nx, y + 38, name, Theme.TEXT);
+        Draw.text(g, Draw.fit(g, dish.nameEn, name, w - 56 - 12 - priceW - nx), x + 56 + nx, y + 38, name,
+                available ? Theme.TEXT : Theme.MUTED);
         Draw.textRight(g, price, x + w - 12, y + 38, priceFont, Theme.BRASS);
         Font arabic = Theme.arabic(Font.PLAIN, Theme.TEXT_SMALL + 2);
         Draw.textRight(g, dish.nameAr, x + w - 12, y + 80, arabic, Theme.MUTED);
         int arabicW = g.getFontMetrics(arabic).stringWidth(dish.nameAr) + 20;
-        String allergens = dish.allergens.isEmpty() ? "no allergens" : String.join(" · ", dish.allergens);
+        String allergens = !available ? dish.servedLabel()
+                : dish.allergens.isEmpty() ? "no allergens" : String.join(" · ", dish.allergens);
         Font allergenFont = Theme.latin(conflict ? Font.BOLD : Font.PLAIN, Theme.TEXT_SMALL);
         Draw.text(g, Draw.fit(g, (conflict ? "⚠ " : "") + allergens, allergenFont, w - 56 - 12 - arabicW),
                 x + 56, y + 78, allergenFont, conflict ? Theme.DANGER : Theme.MUTED);
@@ -114,21 +117,14 @@ public final class TablePanel extends JPanel {
                 Draw.dot(g, gx, gy, 1, Theme.alpha(Theme.LINE, 0.6f));
             }
         }
-        if (v.cards.isEmpty() && !v.pie.open) {
-            Draw.textCentered(g, "Place a dish card on the table", r.x + r.width / 2, r.y + r.height / 2,
-                    Theme.latin(Font.BOLD, Theme.TEXT_TITLE - 4), Theme.MUTED);
-            Draw.textCentered(g, "ضع بطاقة الطبق على الطاولة", r.x + r.width / 2, r.y + r.height / 2 + 46,
+        if (!v.pie.open) {
+            String hint = v.order.hasItems() ? "✓ to send your order, or put the menu card back"
+                    : "Put the menu card on the table";
+            Draw.textCentered(g, hint, r.x + r.width / 2, r.y + r.height / 2, Theme.latin(Font.BOLD, Theme.TEXT_BODY + 2),
+                    Theme.MUTED);
+            Draw.textCentered(g, "ضع بطاقة القائمة على الطاولة", r.x + r.width / 2, r.y + r.height / 2 + 46,
                     Theme.arabic(Font.PLAIN, Theme.TEXT_BODY), Theme.alpha(Theme.MUTED, 0.8f));
             return;
-        }
-        for (Card card : v.cards) {
-            DishCardPainter.paintMarker(g, card, state.menu.dish(card.markerId), v, r);
-        }
-        List<Rectangle> boxes = DishCardPainter.layout(g, v.cards, state.menu, v, r);
-        for (int i = 0; i < v.cards.size(); i++) {
-            if (boxes.get(i) != null) {
-                DishCardPainter.paintBox(g, v.cards.get(i), state.menu.dish(v.cards.get(i).markerId), v, boxes.get(i));
-            }
         }
         if (v.pie.open) {
             PiePainter.paint(g, v, state.menu, r);
@@ -173,7 +169,8 @@ public final class TablePanel extends JPanel {
         Draw.text(g, "Total", x, bottom - 72, Theme.latin(Font.BOLD, Theme.TEXT_BODY), Theme.TEXT);
         Draw.textRight(g, v.order.total(state.menu) + " EGP", right, bottom - 72,
                 Theme.latin(Font.BOLD, Theme.TEXT_TITLE), Theme.BRASS);
-        Draw.text(g, "✓ send   ✗ remove last", x, bottom - 24, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL), Theme.MUTED);
+        Draw.text(g, "lift card + ✓ send   ✗ remove last", x, bottom - 24, Theme.latin(Font.PLAIN, Theme.TEXT_SMALL),
+                Theme.MUTED);
     }
 
     private void paintBanner(Graphics2D g, TableState.View v, int w, int h) {

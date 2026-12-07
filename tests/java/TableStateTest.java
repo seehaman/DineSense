@@ -3,6 +3,7 @@ import dinesense.Menu;
 import dinesense.Mode;
 import dinesense.Profile;
 import dinesense.SentOrder;
+import dinesense.Settings;
 import dinesense.TableState;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -23,10 +24,6 @@ public final class TableStateTest {
 
     static final long[] NOW = {0};
 
-    static TableState fresh(Menu menu, List<Profile> profiles, Mode mode, List<SentOrder> sent) {
-        return new TableState(menu, profiles, mode, () -> NOW[0], sent::add);
-    }
-
     public static void main(String[] args) throws Exception {
         Menu menu = Menu.load(Paths.get("menu.csv"));
         List<Profile> profiles = Profile.load(Paths.get("profiles.csv"));
@@ -35,52 +32,40 @@ public final class TableStateTest {
         check("14 dishes", menu.all().size() == 14);
         check("Arabic name read as UTF-8", "كشري".equals(menu.dish(5).nameAr));
         check("quoted ingredients split", menu.dish(4).ingredients.size() == 5);
-        check("breakfast categories", menu.categories(Mode.BREAKFAST).equals(
+        check("all four categories in menu order", menu.categories().equals(
                 List.of("Breakfast", "Main dishes", "Desserts", "Drinks")));
-        check("dinner has no breakfast dishes", !menu.categories(Mode.DINNER).contains("Breakfast"));
+        check("breakfast dishes labelled", menu.dish(0).servedLabel().equals("breakfast only")
+                && menu.dish(5).servedLabel().isEmpty());
+        check("served by mode", menu.dish(0).isServedIn(Mode.BREAKFAST) && !menu.dish(0).isServedIn(Mode.DINNER)
+                && menu.dish(5).isServedIn(Mode.DINNER));
         check("mode by hour", Mode.forHour(9) == Mode.BREAKFAST && Mode.forHour(19) == Mode.DINNER);
         check("profiles: Mona, Karim, Guest", profiles.size() == 3 && profiles.get(0).allergies.contains("nuts"));
+        check("favourites first in the pie", menu.forPie("Main dishes", profiles.get(0)).get(0).markerId == 4);
 
-        TableState s = fresh(menu, profiles, Mode.DINNER, sent);
-        s.placeCard(1, 5, 0.5f, 0.5f, 0);
-        check("placing a card shows it at 0", s.view().order.contains(5) && s.view().order.quantity(5) == 0
-                && s.view().banner.contains("turn"));
-        s.moveCard(1, 0.5f, 0.5f, 0);    // TUIO: first update after add carries the real angle
-        s.moveCard(1, 0.5f, 0.5f, 30);
-        check("turning 30 degrees clockwise adds 1", s.view().order.quantity(5) == 1);
-        s.moveCard(1, 0.5f, 0.5f, 120);
-        check("90 more degrees adds 3", s.view().order.quantity(5) == 4);
-        s.moveCard(1, 0.5f, 0.5f, 60);
-        check("turning back removes 2", s.view().order.quantity(5) == 2);
-        for (int a = 60; a <= 60 + 15 * 40; a += 15) {
-            s.moveCard(1, 0.5f, 0.5f, a % 360);
-        }
-        check("quantity stops at 10", s.view().order.quantity(5) == 10 && s.view().banner.contains("maximum"));
-        for (int a = 0; a >= -15 * 50; a -= 15) {
-            s.moveCard(1, 0.5f, 0.5f, ((a % 360) + 360) % 360);
-        }
-        check("quantity stops at 0 and stays in the order", s.view().order.quantity(5) == 0
-                && s.view().order.contains(5));
-        s.moveCard(1, 0.5f, 0.5f, 0);    // the loop above ended at 330 degrees: 330 -> 0 -> 30 is +2
-        s.moveCard(1, 0.5f, 0.5f, 30);
-        s.liftCard(1);
-        check("lifting keeps the quantity", s.view().order.quantity(5) == 2 && s.view().cards.isEmpty());
-        s.placeCard(6, 5, 0.5f, 0.5f, 0);
-        check("putting the card back keeps the quantity", s.view().order.quantity(5) == 2);
-        s.liftCard(6);
-        s.placeCard(2, 9, 0.3f, 0.3f, 0);
-        s.moveCard(2, 0.3f, 0.3f, 100);
-        s.moveCard(2, 0.3f, 0.3f, 130);
-        s.placeCard(3, 42, 0.1f, 0.1f, 0);
-        check("unknown marker shown but not ordered", s.view().cards.size() == 2 && !s.view().order.contains(42));
+        check("default menu card is any marker", Settings.DEFAULT.isMenuMarker(0) && Settings.DEFAULT.isMenuMarker(33));
+        Settings only7 = new Settings(false, false, 7, false);
+        check("fixed menu card", only7.isMenuMarker(7) && !only7.isMenuMarker(3) && only7.simulatedMenuMarker() == 7);
+
+        TableState s = new TableState(menu, profiles, Mode.DINNER, () -> NOW[0], sent::add);
+        check("no menu card yet", !s.view().menuCardDown && !s.view().pie.open);
+        s.changeQuantity(menu.dish(5), 2);
+        check("quantity up", s.view().order.quantity(5) == 2);
+        s.changeQuantity(menu.dish(5), 20);
+        check("quantity stops at 10", s.view().order.quantity(5) == 10);
+        s.changeQuantity(menu.dish(5), 1);
+        check("trying past 10 says so", s.view().order.quantity(5) == 10 && s.view().banner.contains("maximum"));
+        s.changeQuantity(menu.dish(5), -30);
+        check("quantity stops at 0 and stays listed", s.view().order.quantity(5) == 0 && s.view().order.contains(5));
+        s.changeQuantity(menu.dish(5), 2);
+        s.changeQuantity(menu.dish(9), 1);
         check("total", s.view().order.total(menu) == 2 * 65 + 110);
 
         String first = s.view().category;
         s.gesture("swipe_right", 0.9f);
-        check("swipe right moves category", !s.view().category.equals(first));
+        check("swipe right moves category (card lifted)", !s.view().category.equals(first));
         s.gesture("swipe_left", 0.9f);
         check("swipe left moves back", s.view().category.equals(first));
-        for (int i = 0; i < menu.categories(Mode.DINNER).size(); i++) {
+        for (int i = 0; i < menu.categories().size(); i++) {
             s.moveCategory(1);
         }
         check("categories wrap around", s.view().category.equals(first));
@@ -101,11 +86,10 @@ public final class TableStateTest {
         check("waiter gets lines and total", sent.get(0).lines.size() == 2 && sent.get(0).total == 240
                 && sent.get(0).lines.get(0).startsWith("2 x Koshary"));
 
-        s.placeCard(4, 6, 0.5f, 0.5f, 0);
         s.changeQuantity(menu.dish(6), 1);
-        s.placeCard(5, 7, 0.6f, 0.5f, 0);
+        s.changeQuantity(menu.dish(7), 1);
         s.gesture("cross", 0.9f);
-        check("cross removes the last dish touched", !s.view().order.contains(7) && s.view().order.contains(6));
+        check("cross removes the last dish changed", !s.view().order.contains(7) && s.view().order.contains(6));
         s.confirm();
         check("no conflict sends at once", sent.size() == 2);
         s.confirm();
@@ -121,8 +105,8 @@ public final class TableStateTest {
         check("unknown name is Guest", s.view().profile.name.equals("Guest"));
 
         s.toggleMode();
-        check("T toggles to breakfast", s.view().mode == Mode.BREAKFAST && s.view().modeManual
-                && s.view().category.equals("Breakfast"));
+        check("T toggles to breakfast time", s.view().mode == Mode.BREAKFAST && s.view().modeManual);
+        check("all categories stay", s.view().categories.size() == 4);
 
         NOW[0] += TableState.BANNER_MILLIS + 1;
         check("banner times out", s.view().banner.isEmpty());

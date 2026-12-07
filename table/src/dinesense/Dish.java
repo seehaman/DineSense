@@ -33,6 +33,11 @@ public final class Dish {
         return served.equals("all") || served.equals(mode.csvValue);
     }
 
+    /** "breakfast only" / "dinner only", or "" when served all day. */
+    public String servedLabel() {
+        return served.equals("all") ? "" : served + " only";
+    }
+
     /** Allergens of this dish that the given person is allergic to. */
     public List<String> conflictsWith(Set<String> allergies) {
         return allergens.stream().filter(allergies::contains).collect(java.util.stream.Collectors.toList());

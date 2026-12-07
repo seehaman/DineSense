@@ -8,6 +8,8 @@ package dinesense;
 public final class Spin {
     public static final float STEP_DEG = 30f;
     public static final float JITTER_DEG = 2f;
+    /** TUIO sends radians; converting leaves 30 degrees as 29.99997. This much rounding still counts as a step. */
+    private static final float ROUNDING_DEG = 0.01f;
 
     /** Unset spin: the first angle seen becomes the starting point (TUIO reports angle 0 on add). */
     public static final Spin START = new Spin(Float.NaN, 0f, 0);
@@ -46,7 +48,7 @@ public final class Spin {
             return new Spin(lastAngle, accumulated, 0); // keep the old reference, so slow turns still add up
         }
         float total = accumulated + (invert ? -d : d);
-        int made = (int) (total / STEP_DEG); // truncates toward zero in both directions
+        int made = (int) ((total + Math.copySign(ROUNDING_DEG, total)) / STEP_DEG); // toward zero, both ways
         return new Spin(angleDeg, total - made * STEP_DEG, made);
     }
 

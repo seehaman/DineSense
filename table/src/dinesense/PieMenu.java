@@ -1,17 +1,15 @@
 package dinesense;
 
 /**
- * State of the radial menu that the NAVIGATOR card controls. Immutable: every change returns a new PieMenu.
+ * State of the radial menu that the menu card controls. Immutable: every change returns a new PieMenu.
  *
- * Level 1 CATEGORIES -> select -> level 2 DISHES (plus a Back slice) -> select -> QUANTITY for that dish.
- * Turning the navigator moves the highlight (or, in QUANTITY, changes the quantity by the 30-degree rule).
- * Holding still for {@link #DWELL_MILLIS} after turning selects; so does the OK gesture.
+ * Level 1 CATEGORIES -> ✓ -> level 2 DISHES (plus a Back slice) -> ✓ -> QUANTITY for that dish -> ✓ back.
+ * Turning the card moves the highlight (or, in QUANTITY, changes the quantity by the 30-degree rule).
+ * Optionally, holding still for {@link #DWELL_MILLIS} after turning also selects (dwell_select).
  */
 public final class PieMenu {
     public enum Level { CATEGORIES, DISHES, QUANTITY }
 
-    /** Fiducial id of the navigator card. Dish cards use 0-13 (menu.csv), so 20 is free. */
-    public static final int NAVIGATOR_MARKER_ID = 20;
     public static final long DWELL_MILLIS = 1500;
 
     public static final PieMenu CLOSED = new PieMenu(false, Level.CATEGORIES, 0, "", -1, Float.NaN, 0f, Float.NaN,
@@ -22,7 +20,7 @@ public final class PieMenu {
     public final int highlight;     // slice index in the current level
     public final String category;   // chosen category (levels DISHES and QUANTITY)
     public final int dishMarker;    // chosen dish (level QUANTITY), else -1
-    public final float virtual;     // navigator angle accumulated from its turns (invert applied), NaN until read
+    public final float virtual;     // card angle accumulated from its turns (invert applied), NaN until read
     public final float reference;   // virtual angle that maps to 0 degrees of the pie
     public final float lastAngle;   // last raw TUIO angle used, for jitter filtering
     public final long lastMoveAt;   // millis of the last real turn, for dwell
@@ -51,12 +49,12 @@ public final class PieMenu {
                 Spin.START, now);
     }
 
-    /** Re-aim so that the navigator's current angle points at the middle of slice {@code index}. */
+    /** Re-aim so that the card's current angle points at the middle of slice {@code index}. */
     private float aim(int index, int slices) {
         return Float.isNaN(virtual) ? 0f : virtual - Slices.centreOf(index, Math.max(1, slices));
     }
 
-    /** The navigator turned to {@code angleDeg}. {@code slices} = number of slices at this level. */
+    /** The menu card turned to {@code angleDeg}. {@code slices} = number of slices at this level. */
     public PieMenu turn(float angleDeg, boolean invert, int slices, long now) {
         if (Float.isNaN(virtual)) { // first reading (TUIO reports 0 on add): start from here, no movement
             PieMenu started = new PieMenu(open, level, highlight, category, dishMarker, 0f, 0f, angleDeg, now, armed,
@@ -77,7 +75,7 @@ public final class PieMenu {
                 next != highlight ? now : changedAt);
     }
 
-    /** Swipe or arrow key: move the highlight by one slice and keep the navigator aimed at it. */
+    /** Swipe or arrow key: move the highlight by one slice and keep the card aimed at it. */
     public PieMenu step(int delta, int slices, long now) {
         int next = Math.floorMod(highlight + delta, Math.max(1, slices));
         return new PieMenu(open, level, next, category, dishMarker, virtual, reference, lastAngle, now, false, spin,
@@ -100,7 +98,7 @@ public final class PieMenu {
                 fresh, now);
     }
 
-    /** True when the navigator has been still long enough after a turn to select the highlighted slice. */
+    /** True when the card has been still long enough after a turn to select the highlighted slice. */
     public boolean dwellDone(long now) {
         return open && armed && level != Level.QUANTITY && now - lastMoveAt >= DWELL_MILLIS;
     }

@@ -45,23 +45,19 @@ public final class Menu {
         return new ArrayList<>(byMarker.values());
     }
 
-    public List<Dish> servedIn(Mode mode) {
-        return byMarker.values().stream().filter(d -> d.isServedIn(mode)).collect(Collectors.toList());
+    /** Every category in menu.csv order. All of them are in the pie; the time of day only greys dishes out. */
+    public List<String> categories() {
+        return byMarker.values().stream().map(d -> d.category).distinct().collect(Collectors.toList());
     }
 
-    /** Categories in menu order that have at least one dish in this mode. */
-    public List<String> categories(Mode mode) {
-        return servedIn(mode).stream().map(d -> d.category).distinct().collect(Collectors.toList());
+    public List<Dish> inCategory(String category) {
+        return byMarker.values().stream().filter(d -> d.category.equals(category)).collect(Collectors.toList());
     }
 
     /** Dishes of a category for the pie: the customer's favourites first, otherwise menu order. */
-    public List<Dish> forPie(String category, Mode mode, Profile profile) {
-        List<Dish> dishes = new ArrayList<>(inCategory(category, mode));
+    public List<Dish> forPie(String category, Profile profile) {
+        List<Dish> dishes = new ArrayList<>(inCategory(category));
         dishes.sort((a, b) -> Boolean.compare(profile.isFavourite(b), profile.isFavourite(a)));
         return dishes;
-    }
-
-    public List<Dish> inCategory(String category, Mode mode) {
-        return servedIn(mode).stream().filter(d -> d.category.equals(category)).collect(Collectors.toList());
     }
 }

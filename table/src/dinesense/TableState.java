@@ -2,10 +2,7 @@ package dinesense;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
@@ -13,6 +10,9 @@ import java.util.stream.Collectors;
 /**
  * Everything the table screen shows, and the rules that change it. TUIO, the Python socket and the keyboard all
  * call these methods from different threads, so every method is synchronized and painting uses an immutable View.
+ *
+ * One marker is the whole menu: turn it to pick a category in the pie, ✓ opens that category's dishes,
+ * ✓ on a dish lets you turn the card to set how many, ✓ again confirms.
  */
 public final class TableState {
     public static final long BANNER_MILLIS = 4000;
@@ -31,7 +31,7 @@ public final class TableState {
         public final String category;
         public final List<String> categories;
         public final Order order;
-        public final List<Card> cards;
+        public final boolean menuCardDown;
         public final String lastGesture;
         public final boolean brainConnected;
         public final boolean tuioAlive;
@@ -43,7 +43,7 @@ public final class TableState {
         public final PieMenu pie;
         public final List<Dish> pieDishes; // dishes of the pie's category (favourites first); Back is the extra slice
         public final float dwell;
-        public final long pieStepAt; // last quantity step made with the navigator, for the pulse
+        public final long pieStepAt; // last quantity step, for the pulse
         public final boolean simulated;
         public final boolean showHelp;
 
@@ -53,10 +53,10 @@ public final class TableState {
             profileManual = s.profileManual;
             mode = s.mode;
             modeManual = s.modeManual;
-            categories = s.menu.categories(s.mode);
-            category = categories.isEmpty() ? "" : categories.get(Math.floorMod(s.categoryIndex, categories.size()));
+            categories = s.menu.categories();
+            category = categories.isEmpty() ? "" : categories.get(s.currentCategoryIndex());
             order = s.order;
-            cards = Collections.unmodifiableList(new ArrayList<>(s.cards.values()));
+            menuCardDown = s.menuSession >= 0;
             lastGesture = s.lastGesture;
             brainConnected = s.brainConnected;
             tuioAlive = now - s.lastTuioFrame < TUIO_ALIVE_MILLIS;
@@ -67,8 +67,8 @@ public final class TableState {
             bannerSince = s.bannerSince;
             pie = s.pie;
             pieDishes = s.pie.open && s.pie.level != PieMenu.Level.CATEGORIES
-                    ? s.menu.forPie(s.pie.category, s.mode, s.profile) : List.of();
-            dwell = s.pie.dwellProgress(now);
+                    ? s.menu.forPie(s.pie.category, s.profile) : List.of();
+            dwell = s.settings.dwellSelect ? s.pie.dwellProgress(now) : 0f;
             pieStepAt = s.pieStepAt;
             simulated = s.simulated;
             showHelp = s.showHelp;
@@ -77,9 +77,9 @@ public final class TableState {
 
     public final Menu menu;
     public final List<Profile> profiles;
+    public final Settings settings;
     private final LongSupplier clock;
     private final Consumer<SentOrder> waiter;
-    private final Settings settings;
     private final Runnable onStep; // click sound
 
     private Profile profile = Profile.guest();
@@ -88,7 +88,6 @@ public final class TableState {
     private boolean modeManual;
     private int categoryIndex;
     private Order order = Order.EMPTY;
-    private final Map<Long, Card> cards = new LinkedHashMap<>();
     private String lastGesture = "none yet";
     private boolean brainConnected;
     private long lastTuioFrame = Long.MIN_VALUE / 2;
@@ -99,7 +98,7 @@ public final class TableState {
     private long bannerSince;
     private int ordersSent;
     private PieMenu pie = PieMenu.CLOSED;
-    private long navigatorSession = -1;
+    private long menuSession = -1;
     private long pieStepAt = Long.MIN_VALUE / 2;
     private boolean simulated;
     private boolean showHelp;
@@ -111,60 +110,64 @@ public final class TableState {
 
     public TableState(Menu menu, List<Profile> profiles, Mode startMode, LongSupplier clock,
                       Consumer<SentOrder> waiter, Settings settings, Runnable onStep) {
-        this.settings = settings;
-        this.onStep = onStep;
         this.menu = menu;
         this.profiles = List.copyOf(profiles);
         this.mode = startMode;
         this.clock = clock;
         this.waiter = waiter;
+        this.settings = settings;
+        this.onStep = onStep;
     }
 
     public synchronized View view() {
         return new View(this, clock.getAsLong());
     }
 
-    // ---- TUIO marker cards ----
+    // ---- the menu card (TUIO) ----
 
+    /** A marker was put on the table: the menu card opens the pie; any other marker is ignored. */
     public synchronized void placeCard(long sessionId, int markerId, float x, float y, float angleDeg) {
-        if (markerId == PieMenu.NAVIGATOR_MARKER_ID) {
-            navigatorSession = sessionId;
-            pie = PieMenu.openAt(currentCategoryIndex(), clock.getAsLong());
-            say("Menu open: turn the round card, hold still or ✓ to choose", BannerKind.INFO);
+        if (!settings.isMenuMarker(markerId)) {
+            say("Marker " + markerId + " is not the menu card (menu card is " + settings.menuMarker + ")",
+                    BannerKind.INFO);
             return;
         }
-        cards.put(sessionId, new Card(sessionId, markerId, x, y, angleDeg, clock.getAsLong()));
-        Dish dish = menu.dish(markerId);
-        if (dish == null) {
+        if (menuSession >= 0) {
+            say("One menu card at a time", BannerKind.INFO);
             return;
         }
-        if (!order.contains(markerId)) {
-            order = order.withQuantity(markerId, 0); // shown greyed until the card is turned
-            say(dish.nameEn + ": turn the card clockwise to add", BannerKind.INFO);
-        } else {
-            say(dish.nameEn + ": " + order.quantity(markerId) + " in your order", BannerKind.INFO);
-        }
+        menuSession = sessionId;
+        pie = PieMenu.openAt(currentCategoryIndex(), clock.getAsLong());
+        say("Menu open: turn the card to a category, ✓ to choose", BannerKind.INFO);
     }
 
-    /** Moving or turning a card. Every 30 degrees clockwise is +1, counter-clockwise -1, kept within 0..10. */
+    /** The menu card moved or turned: moves the pie highlight, or the quantity in quantity mode. */
     public synchronized void moveCard(long sessionId, float x, float y, float angleDeg) {
-        if (sessionId == navigatorSession) {
-            turnNavigator(angleDeg);
+        if (sessionId != menuSession) {
             return;
         }
-        Card card = cards.get(sessionId);
-        if (card == null) {
-            return;
-        }
-        Card moved = card.movedTo(x, y, angleDeg, settings.invertRotation, clock.getAsLong());
-        cards.put(sessionId, moved);
-        Dish dish = menu.dish(card.markerId);
-        if (dish != null && moved.spin.steps != 0) {
-            changeQuantity(dish, moved.spin.steps);
+        long now = clock.getAsLong();
+        pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now);
+        if (pie.level == PieMenu.Level.CATEGORIES) {
+            categoryIndex = pie.highlight; // the menu panel follows the pie
+        } else if (pie.level == PieMenu.Level.QUANTITY && pie.spin.steps != 0) {
+            pieStepAt = now;
+            changeQuantity(menu.dish(pie.dishMarker), pie.spin.steps);
         }
     }
 
-    /** Adds steps to a dish's quantity (rotation, simulator keys). */
+    /** Lifting the menu card closes the pie. The order is kept. */
+    public synchronized void liftCard(long sessionId) {
+        if (sessionId != menuSession) {
+            return;
+        }
+        menuSession = -1;
+        leaveQuantity();
+        pie = PieMenu.CLOSED;
+        say("Menu closed. ✓ sends the order", BannerKind.INFO);
+    }
+
+    /** Adds steps to a dish's quantity, kept within 0..10. */
     public synchronized void changeQuantity(Dish dish, int steps) {
         int before = order.quantity(dish.markerId);
         int after = Spin.clamp(before, steps, MIN_QUANTITY, MAX_QUANTITY);
@@ -180,20 +183,9 @@ public final class TableState {
         }
     }
 
-    /** Lifting a card keeps the dish in the order; only the X gesture removes it. */
-    public synchronized void liftCard(long sessionId) {
-        if (sessionId == navigatorSession) {
-            navigatorSession = -1;
-            pie = PieMenu.CLOSED;
-            say("Menu closed", BannerKind.INFO);
-            return;
-        }
-        cards.remove(sessionId);
-    }
-
-    /** Called ~30 times a second by the screen timer: lets a dwell (holding the navigator still) select. */
+    /** Called ~30 times a second by the screen timer: dwell selection, when switched on in config.properties. */
     public synchronized void tick() {
-        if (pie.dwellDone(clock.getAsLong())) {
+        if (settings.dwellSelect && pie.dwellDone(clock.getAsLong())) {
             pieSelect();
         }
     }
@@ -206,10 +198,6 @@ public final class TableState {
 
     public synchronized void gesture(String name, float score) {
         lastGesture = String.format("%s (%.2f)", name, score);
-        if (pie.open && !name.equals("cross")) {
-            pieGesture(name);
-            return;
-        }
         switch (name) {
             case "swipe_left":
                 moveCategory(-1);
@@ -228,20 +216,21 @@ public final class TableState {
         }
     }
 
+    /** Swipe or arrow key: next/previous slice when the pie is open, otherwise next/previous category. */
     public synchronized void moveCategory(int step) {
-        List<String> categories = menu.categories(mode);
-        if (categories.isEmpty()) {
-            return;
-        }
         if (pie.open) {
             pieStep(step);
+            return;
+        }
+        List<String> categories = menu.categories();
+        if (categories.isEmpty()) {
             return;
         }
         categoryIndex = Math.floorMod(categoryIndex + step, categories.size());
         say(categories.get(categoryIndex), BannerKind.INFO);
     }
 
-    /** ✓ gesture or Enter: send the order, asking "Send anyway?" first when it has an allergy conflict. */
+    /** ✓ gesture or Enter: choose in the pie; with the menu card lifted, send the order. */
     public synchronized void confirm() {
         if (pie.open) {
             pieSelect();
@@ -249,7 +238,7 @@ public final class TableState {
         }
         if (!order.hasItems()) {
             awaitingSendAnyway = false;
-            say("The order is empty. Place a dish card first.", BannerKind.WARNING);
+            say("The order is empty. Put the menu card on the table to choose dishes.", BannerKind.WARNING);
             return;
         }
         List<Dish> conflicts = order.conflicts(menu, profile.allergies);
@@ -263,7 +252,7 @@ public final class TableState {
         send(conflicts);
     }
 
-    /** ✗ gesture or Esc: answer "no" to Send anyway, otherwise remove the last dish touched. */
+    /** ✗ gesture or Esc: answer "no" to Send anyway, otherwise remove the last dish changed. */
     public synchronized void cancel() {
         if (awaitingSendAnyway) {
             awaitingSendAnyway = false;
@@ -276,6 +265,9 @@ public final class TableState {
             return;
         }
         order = order.without(dish.markerId);
+        if (pie.level == PieMenu.Level.QUANTITY && pie.dishMarker == dish.markerId) {
+            pie = pie.toDishes(pie.category, dishIndex(dish.markerId), pieSlices(), clock.getAsLong());
+        }
         say(dish.nameEn + " removed", BannerKind.INFO);
     }
 
@@ -300,14 +292,11 @@ public final class TableState {
         say("Customer from Bluetooth again", BannerKind.INFO);
     }
 
+    /** T key: breakfast / dinner. All categories stay in the pie; only which dishes can be ordered changes. */
     public synchronized void toggleMode() {
         mode = mode.other();
         modeManual = true;
-        categoryIndex = 0;
-        if (pie.open) {
-            pie = pie.toCategories(0, menu.categories(mode).size(), clock.getAsLong());
-        }
-        say(mode.label + " menu", BannerKind.INFO);
+        say(mode.label + " time", BannerKind.INFO);
     }
 
     /** Keyboard simulator instead of reacTIVision (--sim): shown in the status bar. */
@@ -333,7 +322,7 @@ public final class TableState {
         brainConnected = connected;
     }
 
-    // ---- pie menu (navigator card) ----
+    // ---- pie menu ----
 
     /** Back one level: quantity -> dishes -> categories. Backspace, or the Back slice. */
     public synchronized void pieBack() {
@@ -342,59 +331,56 @@ public final class TableState {
             return;
         }
         if (pie.level == PieMenu.Level.QUANTITY) {
+            leaveQuantity();
             pie = pie.toDishes(pie.category, dishIndex(pie.dishMarker), pieSlices(), now);
         } else if (pie.level == PieMenu.Level.DISHES) {
-            pie = pie.toCategories(currentCategoryIndex(), menu.categories(mode).size(), now);
+            pie = pie.toCategories(currentCategoryIndex(), menu.categories().size(), now);
             say("Categories", BannerKind.INFO);
         } else {
-            say("Lift the round card to close the menu", BannerKind.INFO);
+            say("Lift the menu card to close the menu", BannerKind.INFO);
         }
     }
 
-    /** OK gesture, Enter or dwell: choose the highlighted slice, or finish the quantity. */
+    /** ✓, Enter or dwell: open the highlighted category, start a dish's quantity, or finish the quantity. */
     public synchronized void pieSelect() {
         long now = clock.getAsLong();
         if (!pie.open) {
             return;
         }
         if (pie.level == PieMenu.Level.CATEGORIES) {
-            List<String> categories = menu.categories(mode);
+            List<String> categories = menu.categories();
             if (categories.isEmpty()) {
                 return;
             }
             categoryIndex = pie.highlight;
             String category = categories.get(pie.highlight);
-            pie = pie.toDishes(category, 0, menu.forPie(category, mode, profile).size() + 1, now);
-            say(category + ": turn to a dish", BannerKind.INFO);
+            pie = pie.toDishes(category, 0, menu.forPie(category, profile).size() + 1, now);
+            say(category + ": turn to a dish, ✓ to choose", BannerKind.INFO);
             return;
         }
         if (pie.level == PieMenu.Level.QUANTITY) {
             Dish dish = menu.dish(pie.dishMarker);
+            int quantity = order.quantity(dish.markerId);
+            leaveQuantity();
             pie = pie.toDishes(pie.category, dishIndex(pie.dishMarker), pieSlices(), now);
-            say(order.quantity(dish.markerId) + " × " + dish.nameEn, BannerKind.OK);
+            say(quantity == 0 ? dish.nameEn + " not added" : quantity + " × " + dish.nameEn, BannerKind.OK);
             return;
         }
-        List<Dish> dishes = menu.forPie(pie.category, mode, profile);
+        List<Dish> dishes = menu.forPie(pie.category, profile);
         if (pie.highlight >= dishes.size()) { // the Back slice
             pieBack();
             return;
         }
         Dish dish = dishes.get(pie.highlight);
+        if (!dish.isServedIn(mode)) {
+            say(dish.nameEn + " is served at " + dish.served + " only", BannerKind.WARNING);
+            return;
+        }
         if (!order.contains(dish.markerId)) {
             order = order.withQuantity(dish.markerId, 0);
         }
         pie = pie.toQuantity(dish.markerId, now);
-        say(dish.nameEn + ": turn to set how many, ✓ when done", BannerKind.INFO);
-    }
-
-    private void pieGesture(String name) {
-        if (name.equals("check")) {
-            pieSelect();
-        } else if (name.equals("swipe_left") || name.equals("swipe_right")) {
-            pieStep(name.equals("swipe_right") ? 1 : -1);
-        } else {
-            say("Unknown gesture " + name, BannerKind.WARNING);
-        }
+        say(dish.nameEn + ": turn the card to set how many, ✓ when done", BannerKind.INFO);
     }
 
     /** Swipes and arrow keys move one slice; in quantity mode they go back to the dishes. */
@@ -409,26 +395,23 @@ public final class TableState {
         }
     }
 
-    private void turnNavigator(float angleDeg) {
-        long now = clock.getAsLong();
-        pie = pie.turn(angleDeg, settings.invertRotation, pieSlices(), now);
-        if (pie.level == PieMenu.Level.CATEGORIES) {
-            categoryIndex = pie.highlight; // the menu panel follows the pie
-        } else if (pie.level == PieMenu.Level.QUANTITY && pie.spin.steps != 0) {
-            pieStepAt = now;
-            changeQuantity(menu.dish(pie.dishMarker), pie.spin.steps);
+    /** Leaving a dish's quantity: a dish left at 0 is not part of the order. */
+    private void leaveQuantity() {
+        if (pie.level == PieMenu.Level.QUANTITY && order.contains(pie.dishMarker)
+                && order.quantity(pie.dishMarker) == 0) {
+            order = order.without(pie.dishMarker);
         }
     }
 
     private int pieSlices() {
         if (pie.level == PieMenu.Level.CATEGORIES) {
-            return menu.categories(mode).size();
+            return menu.categories().size();
         }
-        return menu.forPie(pie.category, mode, profile).size() + 1; // + Back
+        return menu.forPie(pie.category, profile).size() + 1; // + Back
     }
 
     private int dishIndex(int marker) {
-        List<Dish> dishes = menu.forPie(pie.category, mode, profile);
+        List<Dish> dishes = menu.forPie(pie.category, profile);
         for (int i = 0; i < dishes.size(); i++) {
             if (dishes.get(i).markerId == marker) {
                 return i;
@@ -438,7 +421,7 @@ public final class TableState {
     }
 
     private int currentCategoryIndex() {
-        int n = menu.categories(mode).size();
+        int n = menu.categories().size();
         return n == 0 ? 0 : Math.floorMod(categoryIndex, n);
     }
 

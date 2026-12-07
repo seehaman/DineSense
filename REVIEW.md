@@ -192,3 +192,21 @@ Run them all with `tests/run_all_tests.sh`.
 | **Bluetooth names** | `profiles.csv` uses "Mona" / "Karim" as name fragments | Put the real phones' Bluetooth names there (`python -m brain.context` lists them) |
 | **Python 3.11** | The brief asks for 3.11; the venv is 3.12 | Install 3.11 if the grader requires it; MediaPipe 0.10.14 itself would then need a 3.11 wheel |
 | `TableState.java` is 492 lines | Above the 400-line guideline (below 800) | Could split the pie logic out later |
+
+## 10. Redesign: one menu card (7 Dec 2026, your request)
+
+You asked for one marker as the whole menu instead of one card per dish.
+
+| Before | Now |
+|---|---|
+| A card per dish (markers 0–13); turning a dish card set its quantity | **One menu card**, by default any marker (`menu_marker` in `table/config.properties`) |
+| Separate NAVIGATOR card (marker 20) for the pie | The menu card is the pie: turn → category, ✓ → dishes, ✓ → turn for quantity, ✓ done |
+| Pie showed only the categories served now (no Breakfast at dinner) | All four categories always; dishes not served now are greyed ("breakfast only") and cannot be ordered |
+| Select by dwell 1.5 s or ✓ | **✓ only** by default; dwell is an option (`dwell_select=true`) |
+| Simulator: Shift+0–9 / Shift+QWER dish cards, N navigator, A/D | Simulator: N menu card, ← → turn it |
+
+**Also fixed while testing:**
+- **Turning 60° counted as only 1 step.** TUIO sends radians, and converting them leaves 29.99997°. `Spin` now tolerates 0.01° of rounding. A new `SpinTest` check covers it.
+- **Backing out of a dish at quantity 0 left "0 × dish" in the order.** It is now dropped.
+
+**Not used any more, still on disk:** `table/src/dinesense/Card.java` and `DishCardPainter.java`. Your rules say to ask before deleting files, so they are kept until you say so.

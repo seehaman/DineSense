@@ -8,12 +8,12 @@ import java.awt.Rectangle;
 final class HelpOverlay {
     private static final String[][] TABLE_KEYS = {
         {"1 / 2 / 3", "Customer Mona / Karim / Guest"}, {"0", "Customer from Bluetooth again"},
-        {"T", "Breakfast / dinner menu"}, {"Enter", "OK: choose, confirm, send"}, {"Esc", "✗: cancel / remove last"},
-        {"Backspace", "Back (pie) / previous category"}, {"← →", "Category (or turn navigator)"}, {"H", "Show / hide keys"},
+        {"T", "Breakfast / dinner time"}, {"Enter", "✓ choose / confirm / send"}, {"Esc", "✗ cancel / remove last"},
+        {"Backspace", "Back (pie) / previous category"}, {"← →", "Previous / next slice or category"},
+        {"H", "Show / hide keys"},
     };
     private static final String[][] SIM_KEYS = {
-        {"Shift + 0…9", "Place / lift dish card 0-9"}, {"Shift + Q W E R", "Dish cards 10-13"},
-        {"N", "Place / lift the navigator (20)"}, {"← →", "Turn navigator 15°"}, {"A / D", "Turn last dish card 15°"},
+        {"N", "Put down / lift the menu card"}, {"← →", "Turn the menu card 15°"},
     };
 
     private HelpOverlay() {

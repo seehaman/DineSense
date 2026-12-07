@@ -69,21 +69,37 @@ public final class EndToEndTest {
             command(pyIn, pyOut, "profile Mona");
             check("Bluetooth profile arrives over the socket", () -> state.view().profile.name.equals("Mona"));
 
-            table.put(1, 4, 0.35f, 0.4f, 4.0f);  // placed at any angle
-            table.put(2, 9, 0.65f, 0.6f, 1.0f);
-            check("two cards seen through TUIO", () -> state.view().cards.size() == 2);
+            float[] angle = {4.0f}; // radians; the card is put down at any angle
+            table.put(1, 5, 0.5f, 0.5f, angle[0]);
+            check("menu card through TUIO opens the pie", () -> state.view().pie.open
+                    && state.view().category.equals("Breakfast"));
             check("TUIO status on", () -> state.view().tuioAlive);
-            check("placed dishes start at 0", () -> state.view().order.contains(4)
-                    && state.view().order.quantity(4) == 0);
-            turn(table, 1, 4, 0.35f, 0.4f, 4.0f, 60);   // Fattah: 60 degrees clockwise -> 2
-            turn(table, 2, 9, 0.65f, 0.6f, 1.0f, 30);   // Kunafa: 30 degrees -> 1
-            check("turning the cards sets 2 Fattah and 1 Kunafa", () -> state.view().order.quantity(4) == 2
-                    && state.view().order.quantity(9) == 1);
-            snapshot(panel, "1-cards-on-table");
+            turn(table, angle, 60);
+            check("turning 60 degrees highlights Main dishes", () -> state.view().pie.highlight == 1);
+            command(pyIn, pyOut, "gesture check 0.88");
+            check("✓ gesture opens the Main dishes pie", () -> state.view().pie.level == dinesense.PieMenu.Level.DISHES);
+            command(pyIn, pyOut, "gesture check 0.88");
+            check("✓ on Mona's favourite Fattah: quantity mode", () -> state.view().pie.dishMarker == 4
+                    && state.view().pie.level == dinesense.PieMenu.Level.QUANTITY);
+            turn(table, angle, 60);
+            check("turning 60 degrees = 2 Fattah", () -> state.view().order.quantity(4) == 2);
+            snapshot(panel, "1-quantity");
+            command(pyIn, pyOut, "gesture check 0.88");
+            command(pyIn, pyOut, "gesture swipe_left 0.91");
+            check("swipe left reaches the Back slice", () -> state.view().pie.highlight
+                    == state.view().pieDishes.size());
+            command(pyIn, pyOut, "gesture check 0.88");
+            turn(table, angle, 90);
+            check("back to categories, turned to Desserts", () -> state.view().category.equals("Desserts"));
+            command(pyIn, pyOut, "gesture check 0.88");
+            command(pyIn, pyOut, "gesture check 0.88");
+            turn(table, angle, 30);
+            check("1 Kunafa", () -> state.view().order.quantity(9) == 1);
+            command(pyIn, pyOut, "gesture check 0.88");
 
-            String before = state.view().category;
-            command(pyIn, pyOut, "gesture swipe_right 0.91");
-            check("swipe gesture changes the category", () -> !state.view().category.equals(before));
+            table.lift(1);
+            check("lifting the card closes the pie, order kept", () -> !state.view().pie.open
+                    && state.view().order.quantity(4) == 2);
             command(pyIn, pyOut, "gesture check 0.88");
             check("check with Kunafa asks Send anyway", () -> state.view().awaitingSendAnyway);
             snapshot(panel, "2-send-anyway");
@@ -91,16 +107,6 @@ public final class EndToEndTest {
             check("cross answers no", () -> !state.view().awaitingSendAnyway && sent.isEmpty());
             command(pyIn, pyOut, "gesture cross 0.80");
             check("second cross removes Kunafa", () -> !state.view().order.contains(9));
-
-            table.put(3, dinesense.PieMenu.NAVIGATOR_MARKER_ID, 0.5f, 0.5f, 0f);
-            check("navigator card through TUIO opens the pie", () -> state.view().pie.open
-                    && state.view().cards.size() == 2);
-            table.lift(3);
-            check("lifting the navigator closes the pie", () -> !state.view().pie.open);
-            table.lift(1);
-            table.lift(2);
-            check("cards lifted, Fattah stays ordered", () -> state.view().cards.isEmpty()
-                    && state.view().order.quantity(4) == 2);
             command(pyIn, pyOut, "gesture check 0.90");
             check("order reaches the waiter", () -> sent.size() == 1
                     && sent.get(0).lines.get(0).startsWith("2 x Chicken Fattah") && sent.get(0).customer.equals("Mona"));
@@ -114,13 +120,14 @@ public final class EndToEndTest {
         System.exit(failures == 0 ? 0 : 1);
     }
 
-    /** Turns a card in 10-degree frames, as a hand would, starting from its current angle (radians). */
-    static void turn(FakeReacTIVision table, int session, int marker, float x, float y, float fromRad, int degrees)
-            throws Exception {
+    /** Turns the menu card (session 1, marker 5) clockwise in 10-degree frames, as a hand would. */
+    static void turn(FakeReacTIVision table, float[] angleRad, int degrees) throws Exception {
         for (int d = 0; d <= degrees; d += 10) {
-            table.put(session, marker, x, y, fromRad + (float) Math.toRadians(d));
+            table.put(1, 5, 0.5f, 0.5f, angleRad[0] + (float) Math.toRadians(d));
             Thread.sleep(15);
+
         }
+        angleRad[0] += (float) Math.toRadians(degrees);
     }
 
     static void command(PrintWriter in, BufferedReader out, String line) throws Exception {

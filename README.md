@@ -2,12 +2,13 @@
 
 A tangible smart restaurant ordering table (HCI course project, ESLSCA, Fall 2026).
 
-Diners order at a shared table:
-- **Dish cards** (reacTIVision markers) show each dish with its ingredients and allergens. Turning a card sets how many.
-- **A round NAVIGATOR card** opens a pie menu that you turn to browse.
-- **Hand gestures** (MediaPipe + DollarPy) change the category, confirm, or cancel.
-- **Bluetooth** recognises returning customers for favourites and allergy warnings.
-- **The clock** picks the breakfast or dinner menu.
+Diners order at a shared table with **one marker card as the whole menu**:
+1. Put the card on the table and **turn it** to pick a category in a pie menu: Breakfast, Main dishes, Desserts or Drinks.
+2. **✓ check gesture** opens that category's pie of dishes.
+3. Turn to a dish and **✓** again, then turn the card to set how many.
+4. **✓** confirms.
+
+**Hand gestures** (MediaPipe + DollarPy) choose, cancel and move between slices. **Bluetooth** recognises returning customers for favourites and allergy warnings. **The clock** decides which dishes can be ordered now; breakfast dishes are greyed out at dinner.
 
 ```
 reacTIVision (camera A) --TUIO/UDP 3333--> Java table screen --orders--> waiter window
@@ -19,7 +20,7 @@ Python brain (camera B: MediaPipe + DollarPy, Bluetooth: bleak) --socket 65434--
 Requirements: macOS, Java 11 or newer, Python 3.11/3.12 (the `.venv` folder is ready to use).
 
 1. **reacTIVision** (Lab 1): open `reacTIVision.app`, point its camera at the table.
-2. **Python brain:**
+2. **Python brain** (run it in the Terminal app, which has camera access):
    ```bash
    .venv/bin/python -m brain.brain --cam 0
    ```
@@ -58,58 +59,50 @@ Python is optional in this mode.
 
 | Input | What it does |
 |---|---|
-| **Place a dish card** | Shows the dish (English + Arabic, ingredients, allergen badges, price) at quantity 0 |
-| **Turn a dish card** | Every 30° clockwise = +1, counter-clockwise = −1 (0–10). Ring with ticks shows the quantity |
-| **Lift a dish card** | The dish stays in the order with its quantity |
-| **Place the NAVIGATOR (20)** | Opens the pie of categories (breakfast or dinner) |
-| **Turn the NAVIGATOR** | Moves the highlighted slice; in quantity mode changes the quantity (30° rule) |
-| **Hold the NAVIGATOR still 1.5 s** | Selects the slice (progress arc), after you have turned it |
-| **Lift the NAVIGATOR** | Closes the pie menu |
-| ✓ **check gesture** | Pie open: select / done. Pie closed: send the order (asks "Send anyway?" on an allergy conflict) |
-| ✗ **cross gesture** | Answer "no" to Send anyway; otherwise remove the last dish touched |
-| ← → **swipe gestures** | Previous / next category, or previous / next slice when the pie is open (back in quantity mode) |
+| **Put the menu card down** | Opens the pie of categories (all four, at any time of day) |
+| **Turn the menu card** | Moves the highlighted slice (5° hysteresis at borders); in quantity mode, every 30° clockwise = +1, counter-clockwise = −1 (0–10) |
+| ✓ **check gesture** | Category → its dishes · dish → set its quantity · quantity → done. With the card lifted: send the order ("Send anyway?" on an allergy conflict) |
+| ✗ **cross gesture** | Answer "no" to Send anyway; otherwise remove the last dish changed |
+| ← → **swipe gestures** | Previous / next slice (in quantity mode: back to the dishes); with the card lifted: previous / next category |
+| **Back slice** | In a dish pie: back to the categories |
+| **Lift the menu card** | Closes the pie; the order is kept |
 | `1` `2` `3` | Customer Mona / Karim / Guest (overrides Bluetooth) |
 | `0` | Customer from Bluetooth again |
-| `T` | Breakfast / dinner menu |
+| `T` | Breakfast / dinner time |
 | `Enter` / `Esc` | Same as ✓ / ✗ |
 | `Backspace` | Back one level in the pie; otherwise previous category |
-| `←` `→` | Category (or turn the navigator in simulator mode) |
+| `←` `→` | Previous / next slice or category |
 | `H` | Show / hide the key list |
 
 **Simulator only (`--sim`):**
 
 | Key | What it does |
 |---|---|
-| `Shift` + `0`…`9` | Place / lift dish card 0–9 |
-| `Shift` + `Q` `W` `E` `R` | Place / lift dish cards 10–13 |
-| `N` | Place / lift the NAVIGATOR |
-| `←` `→` | Turn the navigator 15° |
-| `A` `D` | Turn the last placed dish card 15° |
+| `N` | Put down / lift the menu card |
+| `←` `→` | Turn the menu card 15° |
 
-Number keys alone stay as the customer keys, so simulated cards use `Shift`.
+**Other screen details:**
+- Dishes not served at the current time stay in the pie but are greyed and labelled, e.g. "breakfast only". Choosing one says so.
+- Favourite dishes come first with ★.
+- Dishes with the customer's allergens show ⚠ in red.
+- A dish left at quantity 0 is not added to the order.
 
-## Marker IDs
+## The menu card
 
-Print the cards from reacTIVision's `default` fiducial set.
-
-| ID | Card | ID | Card |
-|---|---|---|---|
-| 0 | Foul Medames | 7 | Grilled kofta |
-| 1 | Ta'ameya plate | 8 | Hawawshi |
-| 2 | Shakshuka | 9 | Pistachio Kunafa |
-| 3 | Feteer with honey | 10 | Om Ali |
-| 4 | Chicken Fattah | 11 | Rice pudding |
-| 5 | Koshary | 12 | Fresh mango juice |
-| 6 | Molokhia with rice | 13 | Hibiscus |
-| **20** | **NAVIGATOR** (`PieMenu.NAVIGATOR_MARKER_ID`) | | |
-
-Dishes, prices and allergens come from `menu.csv`. Customers come from `profiles.csv`.
+- By default **any** reacTIVision marker works as the menu card, so you can use any card from the `default` fiducial set. Only one card is used at a time.
+- To use one specific marker, set `menu_marker` in `table/config.properties`.
+- Dishes, prices and allergens come from `menu.csv`; its `marker_id` column is now only the dish number. Customers come from `profiles.csv`.
 
 ## Settings
 
 `table/config.properties` (restart the table after changing):
-- `invert_rotation=true` if turning a card clockwise makes the number go down (mirrored camera).
-- `click_sound=false` turns off the click on each quantity step.
+
+| Setting | Meaning |
+|---|---|
+| `menu_marker=any` | Or a marker number, e.g. `menu_marker=0` |
+| `invert_rotation=true` | Use if turning clockwise moves the highlight or number backwards (mirrored camera) |
+| `dwell_select=true` | Also choose by holding the card still for 1.5 s (a progress arc shows), besides ✓ |
+| `click_sound=false` | No click on each quantity step |
 
 Gesture thresholds are in `brain/config.py`.
 
@@ -123,12 +116,12 @@ No cameras needed. It runs:
 | Test | Checks |
 |---|---|
 | `tests/python/test_brain.py` | 19 unittest tests: gestures, Bluetooth matching, real socket |
-| `TableStateTest` | 39 checks: order rules |
-| `SpinTest` | 22 checks: angle wrap-around, jitter, 30° stepping, clamping |
+| `TableStateTest` | 40 checks: order rules, menu, settings |
+| `SpinTest` | 25 checks: angle wrap-around, jitter, 30° stepping, radian rounding, clamping |
 | `SlicesTest` | 17 checks: slice index and hysteresis |
-| `PieMenuTest` | 25 checks: navigator flow |
-| `SimulatorTest` | 22 checks: the whole demo by keyboard |
-| `EndToEndTest` | 14 checks: real Python socket, reacTIVision-style UDP, real TUIO client |
+| `PieMenuTest` | 31 checks: the menu card flow, availability, dwell option |
+| `SimulatorTest` | 16 checks: the whole demo by keyboard |
+| `EndToEndTest` | 16 checks: real Python socket, reacTIVision-style UDP, real TUIO client |
 
 Screenshots go to `tests/results/`.
 

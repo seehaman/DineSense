@@ -49,6 +49,10 @@ public final class SpinTest {
         check("slow 1-degree turns still add up", turn(false, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
                 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31) == 1);
         check("invert flips the direction", turn(true, 0, 60) == -2);
+        check("radian rounding still counts: 29.99997 = +1", turn(false, 0, 29.99997f) == 1);
+        check("radian rounding: 60 in 10s with float noise = +2", turn(false, 0, 10.000015f, 19.999985f, 29.99997f,
+                40f, 49.99997f, 59.99997f) == 2);
+        check("rounding backwards too", turn(false, 0, -29.99997f) == -1);
         Spin partial = Spin.START.turnTo(0, false).turnTo(45, false);
         check("remainder kept for the next step", partial.steps == 1 && near(partial.accumulated, 15));
 

@@ -2,6 +2,9 @@
 
 Reviewed 7 Dec 2026. No code was changed.
 
+> **Update (Phases 2–6 done):** see section 8 for what changed and section 9 for what is still open.
+> Sections 1–7 describe the folder **before** the rebuild and are kept as the record of the review.
+
 ## 1. Current state
 
 The folder holds **2 files**. It is not a git repository.
@@ -117,3 +120,75 @@ Either A or B is "rebuilding a missing component", so I need your OK.
 - Number keys are wanted for placing cards (Phase 5) *and* 1/2/3 for profiles. Proposal: profiles on F1/F2/F3, or cards on Shift+0–9.
 - With 14 dishes (markers 0–13), number keys only reach 0–9.
 - **Python 3.11:** install it (for example `brew install python@3.11`), or accept 3.12. MediaPipe 0.10.14 supports both.
+
+## 8. What changed (7 Dec 2026, option B: built from scratch)
+
+Every step is a separate git commit, so any phase can be rolled back.
+
+| Commit | Phase | Change |
+|---|---|---|
+| `d51d538` | Baseline | Original files + this review |
+| `c7c2b02` | Core | Python brain (live MediaPipe + DollarPy, bleak profiles, socket 65434). Recorder bugs 1–5 fixed. 19 Python tests |
+| `1dd9efe` | Core | Java table on the Lab 1 TUIO client, socket client, waiter window. Keys 1/2/3, 0, T, Enter, Esc. "Send anyway?" on allergy conflicts. Rule tests + end-to-end test |
+| `4c01f97` | 2 GUI | FlatLaf 3.8. Dark tabletop theme, 24 pt+ text, English + Arabic, allergen badges, red conflict warnings, order panel with total, status bar, 200 ms animations |
+| `bed57e6` | 3 Spin | Turning a dish card: wrap-around delta, 2° jitter filter, 30° steps, `invert_rotation`, clamp 0–10, greyed at 0, lift keeps quantity. Ring with ticks, pulse, click |
+| `1b82f0d` | 4 Pie | NAVIGATOR = marker 20. Pie of categories → dishes (favourites first, ⚠ on conflicts, Back slice) → quantity. 5° hysteresis, 1.5 s dwell or OK, swipes step slices |
+| `65697d2` | 5 Testing | `--sim` keyboard simulator, H key overlay, simulator test. Verified live: reacTIVision 1.5.1 → table, brain → table |
+| (this) | 6 Docs | README (run order, controls, marker map, third-party), this update |
+
+### Feature checklist now
+
+| Feature | Status |
+|---|---|
+| Marker card shows dish, ingredients, allergens (English + Arabic) | ✅ |
+| Swipe changes category / pie slice | ✅ (tested with synthetic gestures; live camera run still to do) |
+| ✓ confirms and sends, ✗ cancels a dish | ✅ |
+| Bluetooth identifies Mona, Karim, Guest | ✅ code + tests; live phone scan not verified |
+| Favourites ★ and allergy warnings | ✅ |
+| Breakfast / dinner by time, T to toggle | ✅ |
+| Python → Java socket | ✅ real socket in tests and live run |
+| Waiter window | ✅ |
+| Backup keys 1/2/3, T, "Send anyway?" | ✅ |
+| Spin a card for quantity (Phase 3) | ✅ |
+| Pie menu with navigator (Phase 4) | ✅ |
+| Simulator and unit tests (Phase 5) | ✅ |
+
+### Tests (all passing)
+
+| Group | Count |
+|---|---|
+| Python unit tests | 19 |
+| TableState | 39 checks |
+| Spin | 22 checks |
+| Slices | 17 checks |
+| Pie menu | 25 checks |
+| Simulator | 22 checks |
+| End to end | 14 checks |
+
+Run them all with `tests/run_all_tests.sh`.
+
+### Decisions I made where the brief left a choice
+
+| Topic | Decision |
+|---|---|
+| Number keys: profiles vs. placing cards | 1/2/3 stay profiles. Simulated cards use **Shift**+0–9 and Shift+Q/W/E/R for 10–13 |
+| Navigator key in the simulator | `N` (the brief did not name one) |
+| "Back by swipe" vs. "swipes move between slices" | Swipes move between slices (the Back slice is one of them). In quantity mode a swipe goes back. Backspace always goes back |
+| Lifting the navigator | Closes the pie; next time it opens on the categories |
+| Dwell | Only after the navigator has been turned at that level, so placing it does not auto-select; no dwell in quantity mode (OK confirms) |
+| ✓ while the pie is open | Selects; to send the order, lift the navigator first |
+| Placing a dish card | Shows it at quantity 0 ("turn to add"), per Phase 3 |
+| Python version | Python 3.11 is not installed; the code avoids 3.12-only features and runs on 3.12. mediapipe 0.10.14 is no longer on PyPI, so `.venv` is a copy of the working HCI-Project environment |
+| Arabic font | macOS Geeza Pro, no download (no extra dependency) |
+
+## 9. Still open (needs you)
+
+| Item | Why | What to do |
+|---|---|---|
+| **Record gestures** | `gesture_templates.json` does not exist yet, so live gestures cannot be recognised | `.venv/bin/python record_gestures.py`, at least 5 of each, then `--test` |
+| **Tune gesture thresholds live** | `MIN_PATH_LENGTH`, `MOTION_SPEED`, `MIN_SCORE` in `brain/config.py` are reasoned values, tested only on synthetic paths | After recording, try the brain live; adjust if gestures are missed or fire by themselves |
+| **Rotation direction** | Can only be checked with the real camera | Turn a card clockwise; if the number goes down set `invert_rotation=true` |
+| **Print marker 20** | The navigator card | From reacTIVision's default fiducial PDF |
+| **Bluetooth names** | `profiles.csv` uses "Mona" / "Karim" as name fragments | Put the real phones' Bluetooth names there (`python -m brain.context` lists them) |
+| **Python 3.11** | The brief asks for 3.11; the venv is 3.12 | Install 3.11 if the grader requires it; MediaPipe 0.10.14 itself would then need a 3.11 wheel |
+| `TableState.java` is 470 lines | Above the 400-line guideline (below 800) | Could split the pie logic out later |

@@ -13,7 +13,7 @@ import java.util.List;
 final class PiePainter {
     private static final float POP_OUT = 16f;  // highlighted slice moves outwards
     private static final float GAP_DEG = 1.5f;  // space between slices
-    private static final float HOLE = 0.5f;     // centre circle radius as a share of the pie radius
+    static final float HOLE = 0.5f;             // centre circle radius as a share of the pie radius
 
     private PiePainter() {
     }
@@ -39,7 +39,7 @@ final class PiePainter {
         PieMenu pie = v.pie;
         int cx = area.x + area.width / 2;
         int cy = area.y + area.height / 2;
-        int radius = (int) (Math.min(area.width, area.height) * 0.44);
+        int radius = radius(area);
         float t = Theme.ease(pie.changedAt, v.now);
 
         g.setColor(Theme.alpha(Theme.BG, 0.7f)); // dim the cards underneath
@@ -68,6 +68,24 @@ final class PiePainter {
         } else {
             centreDish(g, v, cx, cy, hole);
         }
+    }
+
+    static int radius(Rectangle area) {
+        return (int) (Math.min(area.width, area.height) * 0.44);
+    }
+
+    /** Slice labels in pie order (categories, or dishes then "Back"), for gaze hits. */
+    static List<String> sliceNames(TableState.View v) {
+        List<String> names = new ArrayList<>();
+        if (v.pie.level == PieMenu.Level.CATEGORIES) {
+            names.addAll(v.categories);
+        } else {
+            for (Dish d : v.pieDishes) {
+                names.add(d.nameEn);
+            }
+            names.add("Back");
+        }
+        return names;
     }
 
     private static List<Slice> slices(TableState.View v, Menu menu) {

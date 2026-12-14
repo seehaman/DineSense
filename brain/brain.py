@@ -47,7 +47,7 @@ def draw_boxes(cv2, view, boxes) -> None:
 
 
 def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int, stop: threading.Event,
-               privacy: Privacy) -> None:
+               privacy: Privacy, handlers: list) -> None:
     import cv2
     import mediapipe as mp
 
@@ -60,6 +60,9 @@ def run_camera(link: TableLink, tracker: ProfileTracker, cam: int, wrist_id: int
     hub = FrameHub(make_processors(), privacy.allows)  # the same frames feed face ID, expressions and YOLO
     log.info("Phase 2 detectors: %s", ", ".join(p.name for p in hub.processors) or "none installed")
     yolo = next((p for p in hub.processors if p.name == "yolo"), None)
+    gaze = next((p for p in hub.processors if p.name == "gaze"), None)
+    if gaze:  # calibration lines from the table go to the gaze tracker; its answers go back
+        handlers.append(lambda line: [link.send(reply) for reply in gaze.tracker.handle(line)])
     show_boxes = False  # Y toggles the YOLO debug overlay for the demo
 
     cap = cv2.VideoCapture(cam)
@@ -128,8 +131,9 @@ def main() -> None:
 
     stop = threading.Event()
     privacy = Privacy()
+    handlers = [privacy.handle]  # every line from the table goes to each handler (privacy, gaze calibration)
     link = TableLink(greeting=lambda: [profile_message(tracker.current)],  # tracker exists before Java connects
-                     on_line=privacy.handle)
+                     on_line=lambda line: [handle(line) for handle in handlers])
     tracker = ProfileTracker(on_change=lambda name: link.send(profile_message(name)))
     log.info("Waiting for the Java table on %s:%d", config.HOST, link.port)
     threading.Thread(target=link.accept_forever, args=(stop,), daemon=True).start()
@@ -142,7 +146,7 @@ def main() -> None:
             while True:
                 time.sleep(1)
         else:
-            run_camera(link, tracker, args.cam, wrist_id, stop, privacy)
+            run_camera(link, tracker, args.cam, wrist_id, stop, privacy, handlers)
     except KeyboardInterrupt:
         pass
     finally:

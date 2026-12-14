@@ -21,6 +21,7 @@ public final class TablePanel extends JPanel {
     private static final int PAD = 20;
 
     private final transient TableState state;
+    private transient GazeController gaze; // null until Main connects it
 
     public TablePanel(TableState state) {
         this.state = state;
@@ -64,6 +65,11 @@ public final class TablePanel extends JPanel {
             SusPainter.paint(g, v, w, h);
             g.dispose();
             return;
+        }
+        if (gaze != null) {
+            GazeController.Snapshot gs = gaze.snapshot();
+            GazePainter.paintStatus(g, gs, MENU_W + PAD, STATUS_H + PAD - 4);
+            GazePainter.paint(g, gs, w, h);
         }
         if (v.showHelp) { // on top of everything
             HelpOverlay.paint(g, v, new Rectangle(MENU_W + PAD, top + PAD, w - MENU_W - ORDER_W - 2 * PAD,
@@ -127,6 +133,11 @@ public final class TablePanel extends JPanel {
         Draw.text(g, Draw.fit(g, (conflict ? "⚠ " : "") + allergens, allergenFont, w - 56 - 12 - arabicW),
                 x + 56, y + 78, allergenFont, conflict ? Theme.DANGER : Theme.MUTED);
         return h;
+    }
+
+    /** Gaze (Lab 8): drawn on top, and told this panel's size for its hits. */
+    public void setGaze(GazeController g) {
+        gaze = g;
     }
 
     /** The middle of the screen, where the pie and the help picker are drawn. */

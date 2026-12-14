@@ -11,6 +11,7 @@ final class HelpOverlay {
         {"T", "Breakfast / dinner time"}, {"Enter", "✓ choose / confirm / send"}, {"Esc", "✗ cancel / remove last"},
         {"Backspace", "Back (pie) / previous category"}, {"Q", "SUS questionnaire"},
         {"M / V", "My allergies & favourites / ☆ dish"},
+        {"G / J", "Gaze calibration (9 dots) / show gaze dot"},
         {"[  ]", "Start / end study task"}, {"← →", "Previous / next slice or category"},
         {"H", "Call a waiter (HELP)"}, {"K", "Show / hide keys"},
     };

@@ -4,6 +4,7 @@
 - ExpressionProcessor  Week 6: DeepFace.analyze(actions=['emotion']) with the lab's OpenCV face detector
 - FaceProcessor        Week 6: face_recognition, as in face.ipynb (1/4-size frame, face_encodings,
                        compare_faces + the closest face_distance)
+- GazeProcessor        Lab 8: dlib 68 landmarks -> pupil + head features -> calibrated screen point (gaze.py)
 
 Each one is optional: if its library or files are missing, make_processors() skips it and says why.
 No camera frame is stored; only counts, labels and face-encoding comparisons leave this module.
@@ -134,7 +135,9 @@ class FaceProcessor:
 def make_processors() -> list:
     """Every lab detector whose library and files are present. Missing ones are skipped with the reason."""
     made = []
-    for factory in (YoloProcessor, ExpressionProcessor, FaceProcessor):
+    from .gaze import GazeProcessor  # Lab 8
+
+    for factory in (YoloProcessor, ExpressionProcessor, FaceProcessor, GazeProcessor):
         try:
             made.append(factory())
         except (ImportError, FileNotFoundError, OSError) as error:

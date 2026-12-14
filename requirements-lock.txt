@@ -62,6 +62,7 @@ python-dateutil==4.0.0
 requests==2.34.2
 retina-face==0.0.19
 scipy==1.18.1
+seaborn==0.13.2
 setuptools==80.10.2
 sounddevice==0.5.6
 soupsieve==4.1.4

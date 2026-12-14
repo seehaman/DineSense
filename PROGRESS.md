@@ -1,6 +1,6 @@
 # DineSense: Phase 2 progress scorecard
 
-8 Dec 2026 (updated after adding the lab models). All automated tests pass: 46 Python tests and 266 Java checks across 12 test groups.
+14 Dec 2026 (updated after gaze). All automated tests pass: 56 Python tests and 288 Java checks across 13 test groups.
 
 > **Rubric source.** No rubric exists inside the project (no `docs/` or `course/`). The Phase 2 grading sheet below is the one copied from Moodle on 3 Nov 2026, in `~/HCI-Project/01-inventory-and-knowledge-base.md`.
 >
@@ -19,12 +19,12 @@
 | 5 | Classifying trajectories (skeleton) | 1 | ✅ done | MediaPipe wrist path + DollarPy (`brain/gestures.py`, 14 recorded templates), plus the raised-hand trajectory for help (`brain/help.py`). Demo: `.venv/bin/python -m brain.brain --cam 0`, swipe / ✓ / ✗ / raise a hand | 1 |
 | 6 | Face identification | 1 | ✅ done (needs photos) | **Week 6 `face_recognition`** exactly as in `face.ipynb` (¼-size frame, `compare_faces` + closest `face_distance`; tolerance 0.5), plus consent, "Don't recognise me", "Not you? Switch", face > Bluetooth > Guest. Tested with the lab's photo (`FACE|Mona|0.98`). **Enrol real people** in `data/faces/Mona/`, `data/faces/Karim/` before the demo | 1 |
 | 7 | Facial expressions monitor | 1 | ✅ done | **Week 6 DeepFace** `analyze(actions=['emotion'])` with the OpenCV face detector, every 5th frame, 10-frame smoother → confusion > 5 s offers help; 30 s satisfaction sample after serving on the waiter window; camera-on icon. **Verified live:** expression → `expression_confused` → `help_offer` in the log. Caveat: DeepFace often reads a neutral face as "fear" | 1 |
-| 8 | Gaze tracking reports or hits | 2 | ❌ missing | Not started (Lab 8 dlib landmarks + heatmap) | 0 |
+| 8 | Gaze tracking reports or hits | 2 | ✅ done (calibrate live once) | **Lab 8 method**: dlib frontal detector + 68-landmark predictor (same model) → pupil + head features → 9-dot calibration (`G`) → about 10 gaze points/s. **Hits**: `gaze_hit` / `gaze_dwell` per pie slice, dish and panel in the session log. **Report**: `evaluation/gaze_report.py` draws the heatmap exactly as `Heatmap.ipynb` (seaborn kdeplot over a table screenshot; reproduces the lab's own data with `--lab`) and prints hits per target. Verified: detector loads and runs on live frames without errors; `GazeTest` 22 + `test_gaze.py` 10. **Not yet measured:** live accuracy after a real calibration | 2 |
 | 9 | Evaluation experiment | 2 | 🟡 ready, not run | `evaluation/study_protocol.md` (field study, 8–10 people, paper vs DineSense, 4 tasks, consent script); session CSV logging; on-table SUS (`Q`); task markers `[ ]`. **No participants yet** | 0 |
 | 10 | Writing results | 2 | 🟡 tooling only | `evaluation/analyze.py` prints task times, error rate, SUS mean/SD, help stats, and saves charts. Needs real data | 0 |
 | 11 | Evaluation feedback | 1 | ❌ missing | Needs results first | 0 |
 | — | **Bonus** | +2 | 🟡 candidate | **Call for assistance**: 3 triggers, reason picker, waiter alert with escalation, cancel, proactive offers (`HelpTest` 31 checks). Also SUS on the table | likely +1–2 |
-| | **Total** | **15** | | | **7 / 15** |
+| | **Total** | **15** | | | **9 / 15** |
 
 Also asked for in your brief, all done:
 - call for assistance (Task 1)
@@ -39,23 +39,24 @@ There's no NAVIGATOR marker any more; one menu card does that job.
 
 | Measure | Value |
 |---|---|
-| **Marks demonstrable now** | **7 / 15 = 47 %** (+ bonus candidate) |
-| Work done, weighted by marks (the ready experiment and results tooling at 50 %) | 7 + 1 + 1 = **9 / 15 = 60 %** |
+| **Marks demonstrable now** | **9 / 15 = 60 %** (+ bonus candidate) |
+| Work done, weighted by marks (the ready experiment and results tooling at 50 %) | 9 + 1 + 1 = **11 / 15 = 73 %** |
 
 ## 3. Path to 80 % (12 of 15 marks)
 
-Done since the first scorecard: YOLO, expressions, face ID, CRUD (+5). **5 more marks** are needed, all in the evaluation:
+Done since the first scorecard: YOLO, expressions, face ID, CRUD, gaze (+7). **3 more marks** reach 80 %; all 6 remaining marks for 100 %:
 
 | Order | Task | Marks | Effort | Marks/hour |
 |---|---|---|---|---|
 | 1 | **Run the evaluation experiment** with 8–10 participants, following `evaluation/study_protocol.md` | 2 | 5 h | 0.4 |
 | 2 | **Write results**: run `analyze.py` on the study data; write method, results, limitations | 2 | 3 h | 0.67 |
 | 3 | **Evaluation feedback**: fix the top 2–3 findings, show before/after | 1 | 2 h | 0.5 |
-| | **Total to 12 / 15 (80 %)** | +5 | **about 10 h** | |
+| 4 | **AR object** (Lab 10) | 1 | 4 h | 0.25 |
+| | **Total to 15 / 15** | +6 | **about 14 h** | |
 
-These must run in order: results need the experiment, and feedback needs the results.
+80 % (12 / 15) is reached by the experiment + results (rows 1–2). Rows 1–3 must run in order: results need the experiment, and feedback needs the results.
 
-**Before any demo:** enrol face photos in `data/faces/` (15 minutes). **Beyond 80 %:** gaze heatmap of pie slices (Lab 8, 2 marks, about 5 h) and an AR dish preview (Lab 10, 1 mark, about 4 h).
+**Before any demo:** enrol face photos in `data/faces/` (15 minutes); calibrate gaze once (`G`) and look at the pie to check the hits.
 
 ## 4. Live demo risks and fallbacks
 
@@ -75,6 +76,6 @@ These must run in order: results need the experiment, and feedback needs the res
 ## 5. Open items
 
 - ~~`TableState.java` over 800 lines~~: split into `HelpController`, `SensingController`, `PeopleController` and `StudyController` (TableState 799 lines; no behaviour change, all tests unchanged and passing).
-- **GitHub is behind.** The commits since `36600bb` (menu card and all of Phase 2) are not pushed.
+- GitHub is up to date to `2d4c624`; the gaze commit is local until pushed.
 - The **Phase 2 marks discrepancy** (15 listed vs 40 announced) needs checking against the official sheet.
 - **Lab files** are in `~/Desktop/University/HCI/labs-phase2/`, outside the repo: course material, plus `models/yolo11n.pt`, which is git-ignored.

@@ -46,6 +46,7 @@ Requirements: macOS, Java 11 or newer, Python 3.11/3.12 (the `.venv` folder is r
 | YOLO11n | Lab 7 | Every 6th frame | `models/yolo11n.pt` (the Lab 7 file; git-ignored, copy it in) |
 | DeepFace emotion | Week 6 | Every 5th frame | Downloads its weights on the first run |
 | face_recognition | Week 6 | Every 15th frame | Photos in `data/faces/<Name>/` |
+| Gaze (dlib 68 landmarks) | Lab 8 | Every 3rd frame | Calibrate with `G` on the table |
 
 - All of them share the one person camera.
 - Press **Y** in the brain window for YOLO boxes.
@@ -112,6 +113,8 @@ Python is optional in this mode.
 | `K` | Show / hide the key list |
 | `M` / **✎ button** (order panel) | My allergies & favourites: tap allergens (or 1–5), remove favourites, then **Save for next visits** (Enter), **Just this visit** or **Cancel** (Esc). **Forget me** (tap twice) deletes your saved record |
 | `V` / **☆ button** (under the dish pie) | Add or remove the highlighted dish as a favourite |
+| `G` | Gaze calibration: look at 9 dots, about 16 s (Lab 8) |
+| `J` | Show / hide the gaze dot and what it is on |
 | `Q` | SUS questionnaire (end of a study session): tap, 1–5, ← →, or turn the card; Enter confirms; Backspace goes back |
 | `[` / `]` | Start / end a study task (logged) |
 | Consent card: `Enter` / `Esc` | Allow / don't allow face recognition |
@@ -153,6 +156,30 @@ Python is optional in this mode.
 | `help_marker=30` | The HELP card's marker number |
 
 Gesture thresholds are in `brain/config.py`.
+
+## Gaze (Lab 8)
+
+**How it works:**
+1. The brain finds the **68 dlib facial landmarks** on the person-camera frames, the same detector and model as Lab 8.
+2. In each eye region it takes the pupil as the centre of the darkest pixels, and adds the head direction from the nose tip.
+3. A **9-dot calibration** (press `G` and follow the dots) fits a mapping to the screen.
+4. The table then gets about 10 gaze points a second.
+
+**What gets recorded:**
+- **Hits:** looking at a pie slice, dish or panel for 300 ms or more logs `gaze_hit`. Moving away logs `gaze_dwell` with the milliseconds.
+- **Raw points:** `logs/gaze_<session>.csv` in the Lab 8 format (`X, Y` pixels, like `data-6.csv`).
+- **Screenshot:** `logs/gaze_bg_<session>.png`, saved 1 s after a calibration finishes.
+
+**Reports:**
+```bash
+.venv/bin/python evaluation/gaze_report.py
+```
+This draws the heatmap exactly as in Lab 8's `Heatmap.ipynb` (seaborn `kdeplot` over the screenshot) and prints the hits per target. To reproduce the lab's own heatmap from its data:
+```bash
+.venv/bin/python evaluation/gaze_report.py --lab
+```
+
+**Accuracy:** webcam gaze is coarse, a few centimetres on screen. It's enough to tell pie slices and panels apart, not single words. Recalibrate (`G`) if the person moves.
 
 ## Waiter window
 
@@ -211,7 +238,7 @@ No cameras needed. It runs:
 
 | Test | Checks |
 |---|---|
-| `tests/python/` | 46 unittest tests (lab-model tests run when the lab photo is on this Mac): gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
+| `tests/python/` | 56 unittest tests (lab-model tests run when the lab photo is on this Mac): gestures, Bluetooth, real socket, raised hand, frame sharing, expression smoothing, privacy switch, analysis script |
 | `TableStateTest` | 40 checks: order rules, menu, settings |
 | `SpinTest` | 25 checks: angle wrap-around, jitter, 30° stepping, radian rounding, clamping |
 | `SlicesTest` | 17 checks: slice index and hysteresis |
@@ -221,6 +248,7 @@ No cameras needed. It runs:
 | `HelpTest` | 31 checks: help state machine (sent / acknowledged / escalated / cancelled), triggers, offers |
 | `SusTest` | 20 checks: SUS scoring, questionnaire input, task and correction logging |
 | `CrudTest` | 26 checks: save/load/validate profiles, guest visit-only allergies, favourites, save, cancel, forget me, staff edits |
+| `GazeTest` | 22 checks: gaze hits on panels and pie slices, 9-dot calibration, fixations, raw points |
 | `SensingTest` | 35 checks: profile priority and consent, expression confusion and satisfaction, YOLO scene rules |
 
 Screenshots go to `tests/results/`.

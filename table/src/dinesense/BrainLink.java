@@ -24,6 +24,7 @@ public final class BrainLink extends Thread {
     private final Runnable repaint;
     private final int port;
     private volatile java.io.Writer out; // the open connection, for lines back to Python
+    private volatile GazeController gaze; // GAZE| lines go here (Lab 8)
 
     public BrainLink(TableState state, Runnable repaint, int port) {
         super("brain-link");
@@ -90,6 +91,10 @@ public final class BrainLink extends Thread {
         }
     }
 
+    public void setGaze(GazeController g) {
+        gaze = g;
+    }
+
     /** A line back to Python; dropped quietly when it is not connected. */
     public void send(String line) {
         java.io.Writer w = out;
@@ -107,6 +112,11 @@ public final class BrainLink extends Thread {
     }
 
     private void handle(String line) {
+        GazeController g = gaze;
+        if (g != null && line.startsWith("GAZE|")) {
+            g.line(line.trim().split("\\|", -1));
+            return;
+        }
         apply(state, line);
         repaint.run();
     }

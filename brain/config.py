@@ -29,6 +29,13 @@ MAX_GESTURE_SECONDS = 3.0  # longer movements are dropped
 MIN_SCORE = 0.4            # DollarPy scores below this are "no gesture"
 SPEED_SMOOTHING_FRAMES = 3
 
+# Gaze (Lab 8 landmarks): pupil + head direction, mapped to the screen by a 9-dot calibration
+GAZE_EVERY_N = 3              # about 10 gaze points a second
+GAZE_DETECT_SCALE = 0.5       # dlib face detection on a half-size frame for speed
+GAZE_DARK_SHARE = 0.12        # the darkest 12 % of an eye crop is the pupil/iris
+GAZE_SETTLE_SECONDS = 0.6     # calibration samples start once the eyes have moved to the dot
+GAZE_SMOOTH_FRAMES = 5
+
 # Call for assistance: raised hand
 RAISE_MARGIN = 0.6           # wrist must be this many shoulder widths above the nose (above the head)
 RAISE_HOLD_SECONDS = 1.0

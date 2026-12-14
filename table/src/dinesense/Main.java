@@ -61,7 +61,8 @@ public final class Main {
             frame.add(panel);
             frame.pack();
             frame.setLocationRelativeTo(null);
-            frame.addKeyListener(new Keys(state, panel::repaint, sim ? new Simulator(state) : null));
+            GazeController gaze = new GazeController(state, System::currentTimeMillis);
+            frame.addKeyListener(new Keys(state, panel::repaint, sim ? new Simulator(state) : null, gaze));
             frame.setVisible(true);
             waiter.setLocation(frame.getX() + frame.getWidth() - 200, frame.getY() + 40);
 
@@ -75,9 +76,25 @@ public final class Main {
             BrainLink brain = new BrainLink(state, repaint, BrainLink.PORT);
             state.connectSensing(brain::send, waiter::status);
             waiter.setOnServed(state::served);
+            GazeLog gazeLog = new GazeLog(root.resolve("logs"), log.file().getFileName().toString()
+                    .replace("session_", "").replace(".csv", ""));
+            gaze.connect(brain::send, log::log, gazeLog::add,
+                    () -> SwingUtilities.invokeLater(() -> gazeLog.saveScreenshot(panel)),
+                    new GazeController.Screen() {
+                        public int width() {
+                            return panel.getWidth();
+                        }
+
+                        public int height() {
+                            return panel.getHeight();
+                        }
+                    });
+            brain.setGaze(gaze);
+            panel.setGaze(gaze);
             brain.start();
             new Timer(REPAINT_MILLIS, e -> { // dwell selection, banners timing out, animations
                 state.tick();
+                gaze.tick();
                 panel.repaint();
             }).start();
         });
@@ -88,8 +105,14 @@ public final class Main {
         private final TableState state;
         private final Runnable repaint;
         private final Simulator simulator; // null unless --sim
+        private final GazeController gaze;  // null in tests that do not need it
 
         public Keys(TableState state, Runnable repaint, Simulator simulator) {
+            this(state, repaint, simulator, null);
+        }
+
+        public Keys(TableState state, Runnable repaint, Simulator simulator, GazeController gaze) {
+            this.gaze = gaze;
             this.state = state;
             this.repaint = repaint;
             this.simulator = simulator;
@@ -140,6 +163,16 @@ public final class Main {
                     break;
                 case KeyEvent.VK_H:
                     state.requestHelp(HelpDesk.Trigger.KEY);
+                    break;
+                case KeyEvent.VK_G:
+                    if (gaze != null) {
+                        gaze.startCalibration();
+                    }
+                    break;
+                case KeyEvent.VK_J:
+                    if (gaze != null) {
+                        gaze.toggleDot();
+                    }
                     break;
                 case KeyEvent.VK_K:
                     state.toggleHelp();

@@ -37,6 +37,7 @@ class Session:
     help_offers: int = 0
     expression_events: int = 0
     yolo_events: int = 0
+    gaze_seconds: dict[str, float] = field(default_factory=dict)  # Lab 8 hits: target -> seconds looked at
 
 
 def details(text: str) -> dict[str, str]:
@@ -91,6 +92,9 @@ def read_session(path: Path) -> Session:
                 s.expression_events += 1
             elif event.startswith("yolo"):
                 s.yolo_events += 1
+            elif event == "gaze_dwell":
+                target = d.get("target", "?")
+                s.gaze_seconds[target] = s.gaze_seconds.get(target, 0.0) + float(d.get("ms", 0)) / 1000
     return s
 
 
@@ -140,6 +144,13 @@ def report(sessions: list[Session], sus: list[float]) -> str:
     lines.append(f"Time to acknowledge (s): {describe(acks)}")
     lines.append(f"Expression events: {sum(s.expression_events for s in sessions)}  "
                  f"YOLO events: {sum(s.yolo_events for s in sessions)}")
+    gaze: dict[str, float] = {}
+    for s in sessions:
+        for target, seconds in s.gaze_seconds.items():
+            gaze[target] = gaze.get(target, 0.0) + seconds
+    top = sorted(gaze.items(), key=lambda kv: -kv[1])[:5]
+    lines.append("Gaze, most looked at (s): " + (", ".join(f"{t} {v:.1f}" for t, v in top) if top else "none")
+                 + "   (heatmap: evaluation/gaze_report.py)")
     lines.append(f"SUS: {describe(sus)}" + (f"  ({'above' if statistics.mean(sus) >= 68 else 'below'} the 68 average)"
                                            if sus else ""))
     return "\n".join(lines)
